@@ -145,11 +145,13 @@ export async function handle(request,env,fetcher) {
 export default {fetch:(request,env)=>handle(request,env)};
 
 // One SQLite Durable Object serializes the small private room directory.
-// Rooms temporarily persist SDP/ICE, which can include peer addresses.
+// Supports 2..4 player star signaling (host = slot 1, guests = slots 2..4),
+// direct and shared_screen room modes, and per-guest controllerOnly flags.
 // No gameplay or account credentials are stored here.
 const ROOM_IDLE_MS=300000, ROOM_LIFETIME_MS=3600000, ROOM_LIMIT=32;
 const SEAT=/^[a-f0-9]{32}$/;
 const CODE=/^[A-F0-9]{8}$/;
+const MODES=new Set(['direct','shared_screen']);
 function signalEnvelope(code,role) {
  if(typeof code!=='string'||code.length>65536)return null;
  try {
@@ -159,6 +161,77 @@ function signalEnvelope(code,role) {
   if(data.ice.some(c=>!Array.isArray(c)||c.length!==3||typeof c[0]!=='string'||c[0].length>256||!Number.isInteger(c[1])||c[1]<0||c[1]>65535||typeof c[2]!=='string'||!c[2].startsWith('candidate:')||c[2].length>4096))return null;
   return data;
  }catch{return null;}
+}
+function normalizeRoom(room) {
+ if(!room.guests || typeof room.guests!=='object') {
+  room.legacyTwoPlayer=true;
+  room.maxPlayers=2;
+  room.mode='direct';
+  room.guests={};
+  if(room.guest) {
+   room.guests['2']={
+    slot:2,
+    seat:room.guest,
+    seen:room.guestSeen??room.hostSeen,
+    offer:room.offer||'',
+    answer:room.answer||'',
+    hostReady:!!room.hostReady,
+    guestReady:!!room.guestReady,
+    retryCapable:!!room.guestRetry,
+    controllerOnly:false,
+    epoch:room.epoch??0,
+   };
+  }
+ }
+ if(!Number.isInteger(room.maxPlayers)||room.maxPlayers<2||room.maxPlayers>4)room.maxPlayers=4;
+ if(!MODES.has(room.mode))room.mode='direct';
+ if(!Number.isInteger(room.epoch))room.epoch=0;
+ // Keep legacy slot-2 mirrors synchronized for inspection & backward compatibility.
+ const g2=room.guests['2'];
+ if(room.legacyTwoPlayer && g2) {
+  if(room.guestSeen!==undefined && room.guestSeen < g2.seen)g2.seen=room.guestSeen;
+ }
+ return room;
+}
+function syncLegacyMirror(room) {
+ const g2=room.guests['2'];
+ room.guest=g2?g2.seat:null;
+ room.guestSeen=g2?g2.seen:room.hostSeen;
+ if(g2) {
+  room.offer=g2.offer;
+  room.answer=g2.answer;
+  room.hostReady=g2.hostReady;
+  room.guestReady=g2.guestReady;
+  room.guestRetry=g2.retryCapable;
+ } else if(!room.legacyTwoPlayer) {
+  room.offer='';
+  room.answer='';
+  room.hostReady=false;
+  room.guestReady=false;
+  room.guestRetry=false;
+ }
+}
+function guestEntries(room) {
+ return Object.values(room.guests);
+}
+function countPlayers(room) {
+ return 1+guestEntries(room).length;
+}
+function canRetryPeer(room,g) {
+ return !!room.hostRetry && (!g || !!g.retryCapable);
+}
+function canRetryRoom(room) {
+ return !!room.hostRetry && guestEntries(room).every(g=>!!g.retryCapable);
+}
+function findGuestBySeat(room,seat) {
+ for(const g of guestEntries(room))if(g.seat===seat)return g;
+ return null;
+}
+function lowestFreeSlot(room) {
+ for(let slot=2;slot<=room.maxPlayers;slot++) {
+  if(!room.guests[String(slot)])return slot;
+ }
+ return 0;
 }
 export class PrivateLobbies {
  constructor(state) {this.state=state;}
@@ -173,17 +246,19 @@ export class PrivateLobbies {
 
  async loadRooms() {
   // Compatibility with the initial single-value prototype; existing sessions
-  // survive the first upgrade. Per-room values stay below SQLite's 2 MB cap.
+  // survive upgrade. Per-room values stay below SQLite's 2 MB cap.
   const legacy=await this.state.storage.get('rooms');
   const stored=await this.state.storage.list({prefix:'room:',limit:ROOM_LIMIT+1});
   if(stored.size>ROOM_LIMIT)throw new Error('Directory capacity exceeded');
   const rooms={...(legacy||{})};
-  for(const [key,room] of stored)rooms[key.slice(5)]=structuredClone(room);
+  for(const [key,room] of stored)rooms[key.slice(5)]=normalizeRoom(structuredClone(room));
+  for(const [id,room] of Object.entries(rooms))rooms[id]=normalizeRoom(room);
   return {rooms,stored,legacy:!!legacy};
  }
  async saveRooms(rooms,stored,legacy,now) {
   const writes={};
   for(const [id,room] of Object.entries(rooms)) {
+   syncLegacyMirror(room);
    const key='room:'+id;
    if(JSON.stringify(stored.get(key))!==JSON.stringify(room))writes[key]=room;
   }
@@ -193,16 +268,44 @@ export class PrivateLobbies {
   await this.scheduleAlarm(rooms,now);
  }
  async scheduleAlarm(rooms,now) {
-  const deadlines=Object.values(rooms).flatMap(r=>[r.expires,r.hostSeen+ROOM_IDLE_MS,...(r.guest?[r.guestSeen+ROOM_IDLE_MS]:[])]);
+  const deadlines=Object.values(rooms).flatMap(r=>[
+   r.expires,
+   r.hostSeen+ROOM_IDLE_MS,
+   ...guestEntries(r).map(g=>g.seen+ROOM_IDLE_MS),
+  ]);
   const entries=await this.state.storage.get('diagnostics');
   if(entries?.length)deadlines.push(entries[0].at+7*86400000);
   if(deadlines.length)await this.state.storage.setAlarm(Math.max(now+1,Math.min(...deadlines)));
   else await this.state.storage.deleteAlarm();
  }
+ async pruneRooms(rooms,now) {
+  let pruned=false;
+  for(const [id,room] of Object.entries(rooms)) {
+   if(now>=room.expires||now-room.hostSeen>=ROOM_IDLE_MS) {
+    await this.cleanupEvent(id,now>=room.expires?'lifetime':'host_lease');
+    delete rooms[id];pruned=true;
+    continue;
+   }
+   for(const [slotKey,g] of Object.entries(room.guests)) {
+    const seen=(room.legacyTwoPlayer && slotKey==='2' && room.guestSeen!==undefined)?Math.min(g.seen,room.guestSeen):g.seen;
+    if(now-seen>=ROOM_IDLE_MS) {
+     await this.cleanupEvent(id,'guest_lease');
+     if(room.legacyTwoPlayer || room.maxPlayers===2) {
+      delete rooms[id];
+     } else {
+      delete room.guests[slotKey];
+     }
+     pruned=true;
+     if(!rooms[id])break;
+    }
+   }
+  }
+  return pruned;
+ }
 
  async fetch(request) {
-  // blockConcurrencyWhile also spans storage awaits: two simultaneous joins
-  // cannot both reserve the guest slot. Expiry cleanup also runs for rejected actions.
+  // blockConcurrencyWhile also spans storage awaits: concurrent joins
+  // cannot reserve the same seat. Expiry cleanup also runs for rejected actions.
   return this.state.blockConcurrencyWhile(async()=>{
    let data;try{data=await readBounded(request);}catch{return Response.json({error:'invalid_request'},{status:400});}
    if(data.action==='diagnostics_read'||data.action==='diagnostics_record'){
@@ -225,68 +328,212 @@ export class PrivateLobbies {
   const reply=(status,error)=>Response.json({error},{status});
   if(!data || typeof data!=='object'||Array.isArray(data)||data.version!==1||!['list','create','join','sync','leave'].includes(data.action))return reply(400,'invalid_request');
   const {rooms,stored,legacy}=await this.loadRooms();
-  let pruned=false;
-  for(const [id,room] of Object.entries(rooms))if(now>=room.expires||now-room.hostSeen>=ROOM_IDLE_MS||(room.guest && now-room.guestSeen>=ROOM_IDLE_MS)){await this.cleanupEvent(id,now>=room.expires?'lifetime':now-room.hostSeen>=ROOM_IDLE_MS?'host_lease':'guest_lease');delete rooms[id];pruned=true;}
+  const pruned=await this.pruneRooms(rooms,now);
   const save=()=>this.saveRooms(rooms,stored,legacy,now);
   if(pruned)await save();
   if(data.action==='list') {
    if(legacy&&!pruned)await save();
-   return Response.json({version:1,rooms:Object.entries(rooms).filter(([,r])=>!r.guest).map(([id,r])=>({id,name:r.name,players:1,capacity:2,protocol:1}))});
+   return Response.json({
+    version:1,
+    rooms:Object.entries(rooms)
+     .filter(([,r])=>lowestFreeSlot(r)!==0)
+     .map(([id,r])=>({id,name:r.name,players:countPlayers(r),capacity:r.maxPlayers,protocol:1,mode:r.mode})),
+   });
   }
   if(typeof data.seat!=='string'||!SEAT.test(data.seat))return reply(400,'invalid_seat');
   if(data.retryCapable!==undefined && typeof data.retryCapable!=='boolean')return reply(400,'invalid_request');
-  const canRetry=room=>!!room.hostRetry && (!room.guest||!!room.guestRetry);
   if(data.action==='create') {
    // A client-generated random seat makes a retried creation idempotent.
    const existing=Object.entries(rooms).find(([,r])=>r.host===data.seat);
-   if(existing)return Response.json({version:1,id:existing[0],role:'host',retrySupported:canRetry(existing[1])});
+   if(existing) {
+    const [eid,er]=existing;
+    return Response.json({version:1,id:eid,role:'host',slot:1,mode:er.mode,maxPlayers:er.maxPlayers,retrySupported:canRetryRoom(er)});
+   }
    if(Object.keys(rooms).length>=ROOM_LIMIT)return reply(429,'rooms_full');
    if(typeof data.name!=='string'||!data.name.trim()||data.name.length>32||/[\x00-\x1f\x7f]/.test(data.name))return reply(400,'invalid_name');
+   const maxPlayers=data.maxPlayers===undefined?4:data.maxPlayers;
+   if(!Number.isInteger(maxPlayers)||maxPlayers<2||maxPlayers>4)return reply(400,'invalid_request');
+   const mode=data.mode===undefined?'direct':data.mode;
+   if(!MODES.has(mode))return reply(400,'invalid_request');
    let id;do{id=crypto.randomUUID().replaceAll('-','').slice(0,8).toUpperCase();}while(rooms[id]);
-   rooms[id]={name:data.name.trim(),host:data.seat,guest:null,hostSeen:now,guestSeen:now,expires:now+ROOM_LIFETIME_MS,offer:'',answer:'',hostReady:false,guestReady:false,hostRetry:data.retryCapable===true,guestRetry:false};
-   await save();return Response.json({version:1,id,role:'host',retrySupported:canRetry(rooms[id])});
+   rooms[id]={
+    name:data.name.trim(),
+    host:data.seat,
+    hostSeen:now,
+    expires:now+ROOM_LIFETIME_MS,
+    maxPlayers,
+    mode,
+    epoch:0,
+    hostRetry:data.retryCapable===true,
+    guests:{},
+    guest:null,
+    guestSeen:now,
+    offer:'',
+    answer:'',
+    hostReady:false,
+    guestReady:false,
+    guestRetry:false,
+    legacyTwoPlayer:false,
+   };
+   await save();
+   return Response.json({version:1,id,role:'host',slot:1,mode,maxPlayers,retrySupported:canRetryRoom(rooms[id])});
   }
   if(typeof data.id!=='string'||!CODE.test(data.id))return reply(400,'invalid_room');
   const room=rooms[data.id];
   if(!room){await save();return reply(404,'room_expired');}
   if(data.action==='join') {
+   if(data.controllerOnly!==undefined && typeof data.controllerOnly!=='boolean')return reply(400,'invalid_request');
    if(data.seat===room.host)return reply(409,'own_room');
-   if(room.guest && room.guest!==data.seat)return reply(409,'room_full');
+   const existingGuest=findGuestBySeat(room,data.seat);
+   if(existingGuest) {
+    if(room.epoch && data.retryCapable!==true)return reply(409,'retry_unsupported');
+    existingGuest.seen=now;
+    existingGuest.retryCapable=existingGuest.retryCapable||data.retryCapable===true;
+    if(data.controllerOnly!==undefined)existingGuest.controllerOnly=data.controllerOnly;
+    await save();
+    return Response.json({version:1,id:data.id,role:'client',slot:existingGuest.slot,mode:room.mode,maxPlayers:room.maxPlayers,retrySupported:canRetryPeer(room,existingGuest)});
+   }
+   const slot=lowestFreeSlot(room);
+   if(!slot)return reply(409,'room_full');
    if(room.epoch && data.retryCapable!==true)return reply(409,'retry_unsupported');
-   room.guest=data.seat;room.guestSeen=now;room.guestRetry=room.guestRetry||data.retryCapable===true;await save();
-   return Response.json({version:1,id:data.id,role:'client',retrySupported:canRetry(room)});
+   const g={
+    slot,
+    seat:data.seat,
+    seen:now,
+    offer:(slot===2 && room.legacyTwoPlayer && room.offer)?room.offer:'',
+    answer:'',
+    hostReady:false,
+    guestReady:false,
+    retryCapable:data.retryCapable===true,
+    controllerOnly:data.controllerOnly===true,
+    epoch:room.epoch??0,
+   };
+   room.guests[String(slot)]=g;
+   await save();
+   return Response.json({version:1,id:data.id,role:'client',slot,mode:room.mode,maxPlayers:room.maxPlayers,retrySupported:canRetryPeer(room,g)});
   }
-  const host=data.seat===room.host;
-  if(!host && data.seat!==room.guest)return reply(403,'seat_denied');
-  if(data.action==='leave') {await this.cleanupEvent(data.id,host?'host_leave':'guest_leave');delete rooms[data.id];await save();return Response.json({version:1,closed:true});}
+  const isHost=data.seat===room.host;
+  const guest=isHost?null:findGuestBySeat(room,data.seat);
+  if(!isHost && !guest)return reply(403,'seat_denied');
+  if(data.action==='leave') {
+   if(isHost) {
+    await this.cleanupEvent(data.id,'host_leave');
+    delete rooms[data.id];
+    await save();
+    return Response.json({version:1,closed:true});
+   }
+   await this.cleanupEvent(data.id,'guest_leave');
+   delete room.guests[String(guest.slot)];
+   if(room.legacyTwoPlayer)delete rooms[data.id];
+   await save();
+   return Response.json({version:1,closed:!!room.legacyTwoPlayer,slot:guest.slot,players:rooms[data.id]?countPlayers(room):0});
+  }
   if(data.ready!==undefined && typeof data.ready!=='boolean')return reply(400,'invalid_ready');
   if(data.retryTls!==undefined && typeof data.retryTls!=='boolean')return reply(400,'invalid_request');
   if(data.epoch!==undefined && (!Number.isInteger(data.epoch)||data.epoch<0||data.epoch>1))return reply(400,'invalid_request');
-  if(data.retryCapable===true)room[host?'hostRetry':'guestRetry']=true;
-  if(data.retryTls && !canRetry(room))return reply(409,'retry_unsupported');
-  // One idempotent compatibility retry per room, authorized by seat membership.
-  // Epoch fencing prevents in-flight UDP signals/readiness contaminating TLS.
-  if(data.retryTls && !room.epoch) {
-   room.epoch=1;room.offer='';room.answer='';room.hostReady=false;room.guestReady=false;
+  if(data.targetSlot!==undefined && (!isHost || !Number.isInteger(data.targetSlot) || data.targetSlot<2 || data.targetSlot>room.maxPlayers))return reply(400,'invalid_request');
+
+  if(isHost) {
+   if(data.retryCapable===true)room.hostRetry=true;
+   const targetKey=data.targetSlot!==undefined?String(data.targetSlot):(room.guests['2']?'2':(Object.keys(room.guests)[0]||''));
+   const target=targetKey?room.guests[targetKey]:null;
+   if(data.retryTls) {
+    if(target) {
+     if(!canRetryPeer(room,target))return reply(409,'retry_unsupported');
+     if(!target.epoch) {
+      target.epoch=1;target.offer='';target.answer='';target.hostReady=false;target.guestReady=false;
+     }
+     if(room.maxPlayers===2)room.epoch=1;
+    } else {
+     if(!canRetryRoom(room))return reply(409,'retry_unsupported');
+     if(!room.epoch) {
+      room.epoch=1;
+      for(const g of guestEntries(room)){g.epoch=1;g.offer='';g.answer='';g.hostReady=false;g.guestReady=false;}
+     }
+    }
+   }
+   room.hostSeen=now;
+   const activeEpoch=target?(target.epoch??0):(room.epoch??0);
+   const buildPeers=()=>Array.from({length:room.maxPlayers-1},(_,i)=>{
+    const s=i+2;const g=room.guests[String(s)];
+    return {
+     slot:s,
+     occupied:!!g,
+     connected:!!(g && g.hostReady && g.guestReady),
+     signal:g?g.answer:'',
+     ready:!!(g && g.guestReady),
+     epoch:g?(g.epoch??0):(room.epoch??0),
+     retrySupported:g?canRetryPeer(room,g):!!room.hostRetry,
+     controllerOnly:!!(g && g.controllerOnly),
+    };
+   });
+   if((data.epoch??0)!==activeEpoch) {
+    await save();
+    return Response.json({version:1,id:data.id,players:countPlayers(room),maxPlayers:room.maxPlayers,mode:room.mode,epoch:activeEpoch,retrySupported:target?canRetryPeer(room,target):canRetryRoom(room),signal:'',complete:false,peers:buildPeers()});
+   }
+   if(data.signal!==undefined && data.signal!=='') {
+    if(!target)return reply(409,'seat_denied');
+    const envelope=signalEnvelope(data.signal,'host');
+    if(!envelope)return reply(400,'invalid_signal');
+    if(target.offer && target.offer!==data.signal)return reply(409,'signal_already_set');
+    target.offer=data.signal;
+   }
+   if(data.ready && target)target.hostReady=true;
+   const allReady=countPlayers(room)===room.maxPlayers && guestEntries(room).every(g=>g.hostReady&&g.guestReady);
+   const result={
+    version:1,
+    id:data.id,
+    mode:room.mode,
+    maxPlayers:room.maxPlayers,
+    epoch:activeEpoch,
+    retrySupported:target?canRetryPeer(room,target):canRetryRoom(room),
+    players:countPlayers(room),
+    signal:target?target.answer:'',
+    complete:target?(target.hostReady&&target.guestReady):allReady,
+    peers:buildPeers(),
+   };
+   // Delete room once all seats in the room have completed WebRTC setup.
+   if(allReady){await this.cleanupEvent(data.id,'connected');delete rooms[data.id];}
+   await save();return Response.json(result);
   }
-  room[host?'hostSeen':'guestSeen']=now;
-  if((data.epoch??0)!==(room.epoch??0)) {
-   await save();return Response.json({version:1,id:data.id,players:room.guest?2:1,epoch:room.epoch??0,retrySupported:canRetry(room),signal:'',complete:false});
+
+  // Guest syncs strictly its own assigned slot.
+  if(data.retryCapable===true)guest.retryCapable=true;
+  if(data.retryTls && !canRetryPeer(room,guest))return reply(409,'retry_unsupported');
+  if(data.retryTls && !guest.epoch) {
+   guest.epoch=1;guest.offer='';guest.answer='';guest.hostReady=false;guest.guestReady=false;
+   if(room.maxPlayers===2)room.epoch=1;
+  }
+  guest.seen=now;
+  if((data.epoch??0)!==(guest.epoch??0)) {
+   await save();
+   return Response.json({version:1,id:data.id,slot:guest.slot,mode:room.mode,maxPlayers:room.maxPlayers,players:countPlayers(room),epoch:guest.epoch??0,retrySupported:canRetryPeer(room,guest),signal:'',complete:false});
   }
   if(data.signal!==undefined && data.signal!=='') {
-   const envelope=signalEnvelope(data.signal,host?'host':'client');
+   const envelope=signalEnvelope(data.signal,'client');
    if(!envelope)return reply(400,'invalid_signal');
-   const field=host?'offer':'answer';
-   if(room[field] && room[field]!==data.signal)return reply(409,'signal_already_set');
-   const offer=host?null:signalEnvelope(room.offer,'host');
-   if(!host && (!offer||offer.session!==envelope.session||offer.protocol!==envelope.protocol||offer.version!==envelope.version))return reply(409,'session_mismatch');
-   room[field]=data.signal;
+   if(guest.answer && guest.answer!==data.signal)return reply(409,'signal_already_set');
+   const offer=signalEnvelope(guest.offer,'host');
+   if(!offer||offer.session!==envelope.session||offer.protocol!==envelope.protocol||offer.version!==envelope.version)return reply(409,'session_mismatch');
+   guest.answer=data.signal;
   }
-  room[host?'hostSeen':'guestSeen']=now;
-  if(data.ready)room[host?'hostReady':'guestReady']=true;
-  const result={version:1,id:data.id,epoch:room.epoch??0,retrySupported:canRetry(room),players:room.guest?2:1,signal:host?room.answer:room.offer,complete:room.hostReady&&room.guestReady};
-  // Signaling ends once both browsers are connected. Gameplay keeps running.
-  if(result.complete){await this.cleanupEvent(data.id,'connected');delete rooms[data.id];}
+  guest.seen=now;
+  if(data.ready)guest.guestReady=true;
+  const peerComplete=guest.hostReady&&guest.guestReady;
+  const allReady=countPlayers(room)===room.maxPlayers && guestEntries(room).every(g=>g.hostReady&&g.guestReady);
+  const result={
+   version:1,
+   id:data.id,
+   slot:guest.slot,
+   mode:room.mode,
+   maxPlayers:room.maxPlayers,
+   epoch:guest.epoch??0,
+   retrySupported:canRetryPeer(room,guest),
+   players:countPlayers(room),
+   signal:guest.offer,
+   complete:peerComplete,
+  };
+  if(allReady){await this.cleanupEvent(data.id,'connected');delete rooms[data.id];}
   await save();return Response.json(result);
  }
  async alarm() {
@@ -295,7 +542,7 @@ export class PrivateLobbies {
    const journal=(await this.state.storage.get('diagnostics')||[]).filter(e=>now-e.at<7*86400000);
    if(journal.length)await this.state.storage.put('diagnostics',journal);else await this.state.storage.delete('diagnostics');
    const {rooms,stored,legacy}=await this.loadRooms();
-   for(const [id,r] of Object.entries(rooms))if(now>=r.expires||now-r.hostSeen>=ROOM_IDLE_MS||(r.guest&&now-r.guestSeen>=ROOM_IDLE_MS)){await this.cleanupEvent(id,now>=r.expires?'lifetime':now-r.hostSeen>=ROOM_IDLE_MS?'host_lease':'guest_lease');delete rooms[id];}
+   await this.pruneRooms(rooms,now);
    await this.saveRooms(rooms,stored,legacy,now);
   });
  }
