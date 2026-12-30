@@ -48,6 +48,9 @@
   let lowFlash = false;
   let playerName = 'Adventurer';
   let playtestKey = ''; // strictly memory-only
+  let keyVerified = false;
+  let keyError = '';
+  let keyBusy = false;
   let heroClass = 0;
   let stageIndex = 0;
   let weaponId = 0;
@@ -55,15 +58,25 @@
   let netRole = 'solo'; // 'solo' | 'host' | 'client'
   let roomId = '';
   let seat = '';
+  let roomMaxPlayers = 4;
   let roomEpoch = 0;
+  let roomRoute = 'auto'; // 'auto' | 'relay'
+  let roomRetrySupported = false;
+  let roomConnStatus = 'Idle';
+  let peerEstablished = false;
   let roomPeers = new Map();
+  let lastLobbyPeers = [];
   let guestPc = null;
-  let guestChan = null;
-  let guestSigDone = false;
+  let guestGameChan = null;
+  let guestChatChan = null;
+  let guestEpoch = 0;
   let guestSig = '';
-  let guestAccepted = false;
-  let guestPub = false;
+  let guestAppliedRemote = '';
+  let guestPublishing = false;
   let pollTimer = null;
+  let syncInFlight = false;
+  let dirPollTimer = null;
+  let dirInFlight = false;
   let lastIce = null;
   let iceExp = 0;
   let chatOpen = false;
@@ -72,7 +85,7 @@
   let lobbyOpen = false;
   let chatMessages = [];
   let chatStatus = '';
-  let roomStatus = 'Enter your playtest key (8–128 chars) to browse or host rooms.';
+  let roomStatus = 'Enter your playtest key (8–128 chars) to continue.';
   let openRooms = [];
   let activeCategory = 'all';
   let camX = 480;
@@ -111,9 +124,14 @@
   let touchDetected = false;
   let touchParam = '';
   let prefillRoom = '';
+  let pendingAutoJoinRoom = '';
   let lastPlayers = [];
   let lastEnemies = [];
-  let lastStage = { width: 3200, height: 720, platforms: [], hazards: [], checkpointX: 1600, checkpointY: 640, checkpointReached: false, portalX: 3000, portalY: 640, portalOpen: false };
+  let lastStage = {
+    width: 3200, height: 720, platforms: [], hazards: [],
+    checkpointX: 160, checkpointY: 560, checkpointW: 48, checkpointH: 80, checkpointReached: false,
+    portalX: 3040, portalY: 460, portalW: 64, portalH: 100, portalBottom: 560, portalOpen: false,
+  };
   let lastProjectiles = [];
   let dom = {};
 
@@ -289,13 +307,28 @@
     for (let i = 0; i < hcount; i++) {
       hazards.push({ x: coreQ(5, i, 0) / 1000, y: coreQ(5, i, 1) / 1000, w: coreQ(5, i, 2) / 1000, h: coreQ(5, i, 3) / 1000, kind: coreQ(5, i, 4), active: coreQ(5, i, 9) !== 0 });
     }
+    const rawCpX = coreQ(0, 0, 3) / 1000;
+    const rawCpY = coreQ(0, 0, 4) / 1000;
+    const cpW = coreQ(0, 0, 29) / 1000 || 48;
+    const cpH = coreQ(0, 0, 30) / 1000 || 80;
+    const portalX = coreQ(0, 0, 6) / 1000;
+    const portalY = coreQ(0, 0, 7) / 1000;
+    const portalW = coreQ(0, 0, 27) / 1000 || 64;
+    const portalH = coreQ(0, 0, 28) / 1000 || 100;
     lastStage = {
       width: coreQ(0, 0, 11) / 1000 || 3200,
       height: coreQ(0, 0, 12) / 1000 || 720,
       platforms, hazards,
-      checkpointX: coreQ(0, 0, 3) / 1000, checkpointY: coreQ(0, 0, 4) / 1000,
+      checkpointX: rawCpX > 0 ? rawCpX : 160,
+      checkpointY: rawCpY > 0 ? rawCpY : 560,
+      checkpointW: cpW,
+      checkpointH: cpH,
       checkpointReached: coreQ(0, 0, 5) !== 0,
-      portalX: coreQ(0, 0, 6) / 1000, portalY: coreQ(0, 0, 7) / 1000,
+      portalX: portalX > 0 ? portalX : 3040,
+      portalY: portalY > 0 ? portalY : 460,
+      portalW,
+      portalH,
+      portalBottom: (portalY > 0 ? portalY : 460) + portalH,
       portalOpen: coreQ(0, 0, 8) !== 0,
     };
     const players = [];
@@ -331,6 +364,7 @@
         alive: coreQ(2, i, 10) !== 0,
         poise: coreQ(2, i, 11), poiseMax: coreQ(2, i, 12),
         staggerTicks: coreQ(2, i, 13), warnTicks: coreQ(2, i, 14),
+        hurtTicks: coreQ(2, i, 16), phase: coreQ(2, i, 18),
         w: coreQ(2, i, 19) / 1000 || 36, h: coreQ(2, i, 20) / 1000 || 56,
       });
     }
@@ -386,20 +420,78 @@
     }
   }
 
+  function framePacket(kind, payloadBytes) {
+    const out = new Uint8Array(1 + payloadBytes.length);
+    out[0] = kind & 0xFF;
+    out.set(payloadBytes, 1);
+    return out;
+  }
+
   function sendGameplay(targetSlot, bytes) {
-    if (netRole === 'client' && guestChan && guestChan.readyState === 'open') {
-      try { guestChan.send(bytes); } catch { /* transient channel close */ }
+    const framed = framePacket(0x01, bytes);
+    if (netRole === 'client' && guestGameChan && guestGameChan.readyState === 'open') {
+      try { guestGameChan.send(framed); } catch { /* transient channel close */ }
     } else if (netRole === 'host') {
       for (const [slot, entry] of roomPeers.entries()) {
         if ((targetSlot === 0 || targetSlot === slot) && entry.gameChan && entry.gameChan.readyState === 'open') {
-          try { entry.gameChan.send(bytes); } catch { /* ignore */ }
+          try { entry.gameChan.send(framed); } catch { /* ignore */ }
         }
       }
     }
   }
 
+  function sendChatPacket(msgObj) {
+    const enc = new TextEncoder();
+    const body = enc.encode(JSON.stringify(msgObj));
+    const framed = framePacket(0x02, body);
+    if (netRole === 'client' && guestChatChan && guestChatChan.readyState === 'open') {
+      try { guestChatChan.send(framed); } catch { /* ignore */ }
+    } else if (netRole === 'host') {
+      for (const entry of roomPeers.values()) {
+        if (entry.chatChan && entry.chatChan.readyState === 'open') {
+          try { entry.chatChan.send(framed); } catch { /* ignore */ }
+        }
+      }
+    }
+  }
+
+  function handleIncomingFramed(senderSlot, rawData) {
+    let bytes;
+    if (rawData instanceof ArrayBuffer) bytes = new Uint8Array(rawData);
+    else if (rawData instanceof Uint8Array) bytes = rawData;
+    else if (rawData && rawData.buffer) bytes = new Uint8Array(rawData.buffer, rawData.byteOffset || 0, rawData.byteLength || 0);
+    else return;
+    if (bytes.length < 2) return;
+    const tag = bytes[0];
+    const body = bytes.subarray(1);
+    if (tag === 0x01) {
+      receiveGameplay(senderSlot, body);
+    } else if (tag === 0x02) {
+      try {
+        const txt = new TextDecoder().decode(body);
+        const obj = JSON.parse(txt);
+        const text = String(obj.text ?? obj.message ?? '').trim().slice(0, 200);
+        if (!text) return;
+        const fromSlot = Number(obj.slot) || senderSlot || 1;
+        const name = String(obj.name || `P${fromSlot}`).slice(0, 24);
+        chatMessages.push({ slot: fromSlot, name, text });
+        if (chatMessages.length > 100) chatMessages.shift();
+        renderChat();
+        // Host relays chat to other connected guests
+        if (netRole === 'host') {
+          const relayBytes = framePacket(0x02, body);
+          for (const [slot, entry] of roomPeers.entries()) {
+            if (slot !== senderSlot && entry.chatChan && entry.chatChan.readyState === 'open') {
+              try { entry.chatChan.send(relayBytes); } catch { /* ignore */ }
+            }
+          }
+        }
+      } catch { /* ignore malformed chat */ }
+    }
+  }
+
   function receiveGameplay(senderSlot, data) {
-    const bytes = data instanceof ArrayBuffer ? new Uint8Array(data) : new Uint8Array(data.buffer || data);
+    const bytes = data instanceof ArrayBuffer ? new Uint8Array(data) : new Uint8Array(data.buffer || data, data.byteOffset || 0, data.byteLength || data.length || 0);
     if (bytes.length < 12 || bytes.length > 1400) return;
     if (coreCmd(4, senderSlot, bytes.length) !== 0) return;
     for (let i = 0; i < bytes.length; i++) coreCmd(5, i, bytes[i]);
@@ -517,61 +609,223 @@
     ctx.translate(vw * 0.5 - (camX + sx) * scale, vh * 0.5 - (camY + sy) * scale);
     ctx.scale(scale, scale);
 
-    // Platforms
+    // Platforms (textured stone brick ground + beveled one-way ledges)
     for (const pl of lastStage.platforms) {
       if (pl.kind === 1 || pl.h <= 34) {
-        ctx.fillStyle = theme.plat;
+        // Beveled one-way wooden/stone bridge platform with brackets
+        const pGrad = ctx.createLinearGradient(0, pl.y, 0, pl.y + pl.h);
+        pGrad.addColorStop(0, theme.plat);
+        pGrad.addColorStop(1, 'rgba(22,18,16,0.92)');
+        ctx.fillStyle = pGrad;
         ctx.fillRect(pl.x, pl.y, pl.w, pl.h);
-        ctx.fillStyle = 'rgba(230,184,92,0.28)';
+        // Top highlight lip (grass/snow/moss/ember trim)
+        ctx.fillStyle = stageIndex === 1 ? 'rgba(224,236,255,0.65)' : stageIndex === 3 ? 'rgba(255,152,78,0.52)' : 'rgba(230,184,92,0.38)';
         ctx.fillRect(pl.x, pl.y, pl.w, 4);
+        // Plank / slab joints
+        ctx.strokeStyle = 'rgba(0,0,0,0.32)';
+        ctx.lineWidth = 1.5;
+        for (let bx = pl.x + 28; bx < pl.x + pl.w; bx += 28) {
+          ctx.beginPath(); ctx.moveTo(bx, pl.y + 3); ctx.lineTo(bx, pl.y + pl.h); ctx.stroke();
+        }
+        // Underside brackets
+        ctx.fillStyle = 'rgba(18,14,12,0.65)';
+        ctx.fillRect(pl.x + 8, pl.y + pl.h, 8, 8);
+        ctx.fillRect(pl.x + pl.w - 16, pl.y + pl.h, 8, 8);
+        ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+        ctx.strokeRect(pl.x, pl.y, pl.w, pl.h);
       } else {
-        ctx.fillStyle = theme.tileBody;
+        // Textured stone brick ground
+        const gGrad = ctx.createLinearGradient(0, pl.y, 0, pl.y + pl.h);
+        gGrad.addColorStop(0, theme.tileBody);
+        gGrad.addColorStop(1, '#121012');
+        ctx.fillStyle = gGrad;
         ctx.fillRect(pl.x, pl.y, pl.w, pl.h);
-        ctx.fillStyle = theme.tileTop;
-        ctx.fillRect(pl.x, pl.y, pl.w, 16);
-        ctx.strokeStyle = 'rgba(0,0,0,0.24)';
+        // Staggered stone bricks
+        const bh = 22, bw = 44;
+        ctx.strokeStyle = 'rgba(0,0,0,0.34)';
         ctx.lineWidth = 1;
-        for (let gx = pl.x; gx < pl.x + pl.w; gx += 32) {
-          ctx.beginPath(); ctx.moveTo(gx, pl.y); ctx.lineTo(gx, pl.y + Math.min(pl.h, 96)); ctx.stroke();
+        for (let row = 0; row * bh < Math.min(pl.h, 176); row++) {
+          const ry = pl.y + 14 + row * bh;
+          const off = (row % 2) * (bw * 0.5);
+          ctx.beginPath(); ctx.moveTo(pl.x, ry); ctx.lineTo(pl.x + pl.w, ry); ctx.stroke();
+          for (let bx = pl.x - off; bx < pl.x + pl.w; bx += bw) {
+            if (bx > pl.x) {
+              ctx.beginPath(); ctx.moveTo(bx, ry); ctx.lineTo(bx, Math.min(pl.y + pl.h, ry + bh)); ctx.stroke();
+            }
+          }
+          // Subtle brick face sheen on alternating blocks
+          if (row < 4) {
+            ctx.fillStyle = 'rgba(255,255,255,0.03)';
+            for (let bx = pl.x + (row % 2 ? 12 : 34); bx < pl.x + pl.w - 20; bx += bw * 2) {
+              ctx.fillRect(bx, ry + 2, bw - 8, bh - 5);
+            }
+          }
+        }
+        // Stage-specific top ledge (grass / snow / moss / ember crust)
+        ctx.fillStyle = theme.tileTop;
+        ctx.fillRect(pl.x, pl.y, pl.w, 15);
+        ctx.fillStyle = stageIndex === 0 ? '#789e64' : stageIndex === 1 ? '#dce6f5' : stageIndex === 2 ? '#6f856e' : '#d66838';
+        ctx.fillRect(pl.x, pl.y, pl.w, 4);
+        // Hanging trim tufts/drifts along ledge edge
+        for (let tx = pl.x + 8; tx < pl.x + pl.w - 8; tx += 18) {
+          const drop = 4 + ((Math.round(tx) * 7) % 6);
+          ctx.fillStyle = stageIndex === 0 ? '#4e6f43' : stageIndex === 1 ? '#b7c7de' : stageIndex === 2 ? '#4d5c50' : '#a13f22';
+          ctx.fillRect(tx, pl.y + 4, 8, drop);
         }
       }
     }
 
-    // Hazards
+    // Hazards (distinct visuals by hz.kind: 0 spikes, 1 acid/lava, 2 timed spikes, 3 flame vent)
     for (const hz of lastStage.hazards) {
-      const col = hz.active ? '#e65133' : '#55322e';
-      ctx.fillStyle = hz.active ? 'rgba(255,107,53,0.26)' : 'rgba(90,50,45,0.12)';
-      ctx.beginPath(); ctx.arc(hz.x + hz.w * 0.5, hz.y + hz.h * 0.5, 28, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = col;
-      const spikes = Math.max(2, Math.round(hz.w / 14));
-      for (let i = 0; i < spikes; i++) {
-        const bx = hz.x + (i * hz.w) / spikes;
-        ctx.beginPath();
-        ctx.moveTo(bx, hz.y + hz.h);
-        ctx.lineTo(bx + hz.w / (spikes * 2), hz.y + (hz.active ? 0 : hz.h * 0.65));
-        ctx.lineTo(bx + hz.w / spikes, hz.y + hz.h);
-        ctx.closePath();
-        ctx.fill();
+      const cx = hz.x + hz.w * 0.5, cy = hz.y + hz.h * 0.5;
+      if (hz.kind === 1) {
+        // Bubbling acid / molten lava pool
+        const isLava = stageIndex === 1 || stageIndex === 3;
+        const glow = ctx.createRadialGradient(cx, hz.y, 4, cx, hz.y, Math.max(hz.w * 0.7, 36));
+        glow.addColorStop(0, isLava ? 'rgba(255,112,48,0.34)' : 'rgba(96,232,128,0.32)');
+        glow.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = glow;
+        ctx.fillRect(hz.x - 20, hz.y - 34, hz.w + 40, hz.h + 34);
+        const lGrad = ctx.createLinearGradient(0, hz.y, 0, hz.y + hz.h);
+        lGrad.addColorStop(0, isLava ? '#ff9438' : '#7ef26d');
+        lGrad.addColorStop(0.28, isLava ? '#d93f1e' : '#35a654');
+        lGrad.addColorStop(1, isLava ? '#4a120a' : '#143b24');
+        ctx.fillStyle = lGrad;
+        ctx.fillRect(hz.x, hz.y + 3, hz.w, Math.max(4, hz.h - 3));
+        // Animated surface waves & rising bubbles
+        ctx.fillStyle = isLava ? '#ffdf8c' : '#d2ffba';
+        const bubCount = Math.max(3, Math.floor(hz.w / 18));
+        for (let i = 0; i < bubCount; i++) {
+          const phase = (clockSec * 1.9 + i * 1.7) % 1;
+          const bx = hz.x + 8 + ((i + 0.5) / bubCount) * Math.max(8, hz.w - 16);
+          const by = hz.y + 8 - phase * 12;
+          const br = 2 + Math.sin(phase * Math.PI) * 3.2;
+          ctx.globalAlpha = 1 - phase * 0.7;
+          ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+      } else if (hz.kind === 3) {
+        // Pulsing flame vent grate + layered fire plumes
+        ctx.fillStyle = '#2d282c';
+        ctx.fillRect(hz.x, hz.y + hz.h - 10, hz.w, 10);
+        ctx.strokeStyle = '#6c646a'; ctx.lineWidth = 1.5;
+        ctx.strokeRect(hz.x, hz.y + hz.h - 10, hz.w, 10);
+        if (hz.active) {
+          const fGrad = ctx.createRadialGradient(cx, hz.y + hz.h * 0.4, 4, cx, hz.y + hz.h * 0.4, Math.max(hz.w, 42));
+          fGrad.addColorStop(0, 'rgba(255,152,48,0.42)');
+          fGrad.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.fillStyle = fGrad;
+          ctx.beginPath(); ctx.arc(cx, hz.y + hz.h * 0.4, Math.max(hz.w, 42), 0, Math.PI * 2); ctx.fill();
+          const cols = Math.max(3, Math.round(hz.w / 14));
+          for (let i = 0; i < cols; i++) {
+            const fx = hz.x + (i + 0.5) * (hz.w / cols);
+            const fh = (hz.h + 18) * (0.72 + 0.28 * Math.sin(clockSec * 18 + i * 2.1));
+            ctx.fillStyle = '#e84824';
+            ctx.beginPath(); ctx.moveTo(fx - 7, hz.y + hz.h - 8); ctx.lineTo(fx, hz.y + hz.h - 8 - fh); ctx.lineTo(fx + 7, hz.y + hz.h - 8); ctx.closePath(); ctx.fill();
+            ctx.fillStyle = '#ffd966';
+            ctx.beginPath(); ctx.moveTo(fx - 3.5, hz.y + hz.h - 8); ctx.lineTo(fx, hz.y + hz.h - 8 - fh * 0.58); ctx.lineTo(fx + 3.5, hz.y + hz.h - 8); ctx.closePath(); ctx.fill();
+          }
+        } else {
+          ctx.fillStyle = '#8c3d23';
+          ctx.fillRect(hz.x + 4, hz.y + hz.h - 9, Math.max(4, hz.w - 8), 3);
+        }
+      } else {
+        // Static (0) & timed retracting (2) iron spikes
+        const isTimed = hz.kind === 2;
+        const ext = (!isTimed || hz.active) ? 1 : 0.22;
+        // Metal mounting plate
+        ctx.fillStyle = '#2d2d34';
+        ctx.fillRect(hz.x, hz.y + hz.h - 5, hz.w, 5);
+        const spikes = Math.max(3, Math.round(hz.w / 14));
+        const sw = hz.w / spikes;
+        for (let i = 0; i < spikes; i++) {
+          const bx = hz.x + i * sw;
+          const tipY = hz.y + hz.h - 4 - (hz.h - 4) * ext;
+          ctx.fillStyle = hz.active ? '#c8d0dc' : '#6c707a';
+          ctx.beginPath();
+          ctx.moveTo(bx + 1, hz.y + hz.h - 4);
+          ctx.lineTo(bx + sw * 0.5, tipY);
+          ctx.lineTo(bx + sw - 1, hz.y + hz.h - 4);
+          ctx.closePath();
+          ctx.fill();
+          // Shaded right facet for 3D chisel look
+          ctx.fillStyle = hz.active ? '#6c7585' : '#40444d';
+          ctx.beginPath();
+          ctx.moveTo(bx + sw * 0.5, tipY);
+          ctx.lineTo(bx + sw - 1, hz.y + hz.h - 4);
+          ctx.lineTo(bx + sw * 0.5, hz.y + hz.h - 4);
+          ctx.closePath();
+          ctx.fill();
+          if (hz.active && !isTimed) {
+            ctx.fillStyle = 'rgba(220,64,48,0.65)';
+            ctx.beginPath(); ctx.moveTo(bx + sw * 0.35, tipY + 6); ctx.lineTo(bx + sw * 0.5, tipY); ctx.lineTo(bx + sw * 0.65, tipY + 6); ctx.closePath(); ctx.fill();
+          }
+        }
       }
     }
 
-    // Checkpoint banner
-    ctx.fillStyle = lastStage.checkpointReached ? '#ffd46b' : '#8aa4b8';
-    ctx.fillRect(lastStage.checkpointX - 3, lastStage.checkpointY - 56, 6, 56);
-    ctx.fillStyle = lastStage.checkpointReached ? '#d86b28' : '#7a3333';
-    ctx.fillRect(lastStage.checkpointX + 3, lastStage.checkpointY - 54, 22, 18);
+    // Checkpoint banner (flush on floor at checkpointY)
+    const cpX = lastStage.checkpointX;
+    const cpFloor = lastStage.checkpointY;
+    const cpWave = Math.sin(clockSec * 5.2) * 3;
+    if (lastStage.checkpointReached) {
+      const cpGlow = ctx.createRadialGradient(cpX, cpFloor - 54, 4, cpX, cpFloor - 54, 46);
+      cpGlow.addColorStop(0, 'rgba(255,212,107,0.42)');
+      cpGlow.addColorStop(1, 'rgba(255,212,107,0)');
+      ctx.fillStyle = cpGlow;
+      ctx.beginPath(); ctx.arc(cpX, cpFloor - 54, 46, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.fillStyle = '#3f3a3e';
+    ctx.fillRect(cpX - 12, cpFloor - 7, 24, 7);
+    ctx.fillStyle = lastStage.checkpointReached ? '#e6c26e' : '#7f92a3';
+    ctx.fillRect(cpX - 3, cpFloor - 62, 6, 56);
+    ctx.fillStyle = lastStage.checkpointReached ? '#e66c28' : '#7a3333';
+    ctx.beginPath();
+    ctx.moveTo(cpX + 3, cpFloor - 59);
+    ctx.lineTo(cpX + 30, cpFloor - 52 + cpWave);
+    ctx.lineTo(cpX + 24, cpFloor - 41 + cpWave * 0.7);
+    ctx.lineTo(cpX + 3, cpFloor - 38);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = lastStage.checkpointReached ? '#ffe999' : '#aebcc9';
+    ctx.beginPath(); ctx.arc(cpX, cpFloor - 64, 4.5, 0, Math.PI * 2); ctx.fill();
 
-    // Stage portal
-    const pulse = 1 + 0.14 * Math.sin(clockSec * 4);
+    // Stage portal (anchored flush on floor at portalBottom = portalY + portalH)
+    const pW = lastStage.portalW || 64;
+    const pH = lastStage.portalH || 100;
+    const pBottom = lastStage.portalBottom ?? (lastStage.portalY + pH);
+    const pCX = lastStage.portalX + pW * 0.5;
+    const pCY = pBottom - pH * 0.5;
+    const pulse = 1 + 0.1 * Math.sin(clockSec * 4);
+    // Atmospheric portal light pool
+    const ptGlow = ctx.createRadialGradient(pCX, pCY, 6, pCX, pCY, 68 * pulse);
+    ptGlow.addColorStop(0, lastStage.portalOpen ? theme.torch : 'rgba(130,140,160,0.28)');
+    ptGlow.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.globalAlpha = lastStage.portalOpen ? 0.34 : 0.14;
+    ctx.fillStyle = ptGlow;
+    ctx.beginPath(); ctx.arc(pCX, pCY, 68 * pulse, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = 1;
+    // Stone plinth & arch frame
+    ctx.fillStyle = '#36323c';
+    ctx.fillRect(pCX - pW * 0.56, pBottom - 10, pW * 1.12, 10);
+    ctx.strokeStyle = '#5c5566';
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.ellipse(pCX, pBottom - pH * 0.46, pW * 0.42, pH * 0.42, 0, Math.PI, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = '#484252';
+    ctx.fillRect(pCX - pW * 0.48, pBottom - pH * 0.46, 9, pH * 0.46 - 8);
+    ctx.fillRect(pCX + pW * 0.48 - 9, pBottom - pH * 0.46, 9, pH * 0.46 - 8);
+    // Inner energy vortex
+    ctx.globalAlpha = lastStage.portalOpen ? 0.92 : 0.36;
     ctx.fillStyle = theme.torch;
-    ctx.globalAlpha = 0.22;
-    ctx.beginPath(); ctx.ellipse(lastStage.portalX, lastStage.portalY - 38, 34 * pulse, 48 * pulse, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.globalAlpha = lastStage.portalOpen ? 0.92 : 0.45;
-    ctx.strokeStyle = theme.torch; ctx.lineWidth = 4;
-    ctx.beginPath(); ctx.ellipse(lastStage.portalX, lastStage.portalY - 38, 22, 36, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(pCX, pCY, pW * 0.31 * pulse, pH * 0.38, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = lastStage.portalOpen ? 0.85 : 0.25;
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.ellipse(pCX, pCY, pW * 0.18, pH * 0.26, Math.sin(clockSec * 2) * 0.2, 0, Math.PI * 2); ctx.stroke();
     ctx.globalAlpha = 1;
 
-    // Enemies
+    // Enemies (all 5 distinct archetypes with hurt flash, windup telegraph, trailing HP & poise)
     const warnLeft = [], warnRight = [];
     const vl = camX - viewW * 0.5, vr = camX + viewW * 0.5;
     for (const en of lastEnemies) {
@@ -581,27 +835,141 @@
       }
       const fl = Math.max(0, (enemyFlash.get(en.id) || 0) - dt);
       enemyFlash.set(en.id, fl);
+      const isHurtFlash = fl > 0 || (en.hurtTicks || 0) > 0;
+      const isWindup = en.fsm === 3;
       const tr = Math.max(en.hp, (enemyTrail.get(en.id) || en.hp) - en.maxHp * dt * 1.1);
       enemyTrail.set(en.id, tr);
 
       const isBoss = en.archetype === 4;
       const isBrute = en.archetype === 2;
-      const bodyCol = fl > 0 ? '#fff5dc' : (isBoss ? '#a8364a' : isBrute ? '#b84b2a' : en.archetype === 1 ? '#8c6ad9' : en.archetype === 3 ? '#589b92' : '#7ea892');
       const bw = en.w, bh = en.h;
+      const f = en.facing >= 0 ? 1 : -1;
+      const walkBob = Math.sin(clockSec * 9 + en.id * 1.3) * 2.5;
       ctx.save();
       ctx.translate(en.x, en.y);
-      ctx.fillStyle = bodyCol;
-      if (en.archetype === 1) {
-        ctx.beginPath(); ctx.ellipse(0, -bh * 0.5, bw * 0.55, bh * 0.35, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#ff6b6b'; ctx.fillRect(en.facing * 5 - 3, -bh * 0.5 - 3, 6, 6);
-      } else {
-        ctx.fillRect(-bw * 0.5, -bh, bw, bh);
-        if (isBoss) { ctx.fillStyle = '#ffd46b'; ctx.fillRect(-bw * 0.35, -bh - 10, 10, 12); ctx.fillRect(bw * 0.35 - 10, -bh - 10, 10, 12); }
-        ctx.fillStyle = '#190f14'; ctx.fillRect(en.facing * 6 - 3, -bh + 12, 6, 5);
+
+      // Amber windup telegraph (#fsm == 3)
+      if (isWindup) {
+        ctx.save();
+        ctx.strokeStyle = '#ffbb38';
+        ctx.fillStyle = 'rgba(255,176,40,0.18)';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.ellipse(0, -bh * 0.5, bw * 0.72, bh * 0.62, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        // Exclamation / flash spark above head
+        ctx.fillStyle = '#ffe169';
+        ctx.fillRect(-2, -bh - 32, 4, 10);
+        ctx.fillRect(-2, -bh - 20, 4, 4);
+        ctx.restore();
       }
+
+      if (en.archetype === 1) {
+        // Winged Drone
+        const flap = Math.sin(clockSec * 16 + en.id) * 9;
+        ctx.fillStyle = isHurtFlash ? '#fff5dc' : '#4f3a7a';
+        ctx.beginPath(); ctx.moveTo(-6, -bh * 0.55); ctx.lineTo(-bw * 0.85, -bh * 0.9 + flap); ctx.lineTo(-bw * 0.45, -bh * 0.25); ctx.closePath(); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(6, -bh * 0.55); ctx.lineTo(bw * 0.85, -bh * 0.9 + flap); ctx.lineTo(bw * 0.45, -bh * 0.25); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = isHurtFlash ? '#fff5dc' : '#7e5cc7';
+        ctx.beginPath(); ctx.ellipse(0, -bh * 0.5, bw * 0.48, bh * 0.34, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = isWindup ? '#ffcf48' : '#ff5e6c';
+        ctx.beginPath(); ctx.arc(f * 6, -bh * 0.52, 5.5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#fff3d6';
+        ctx.beginPath(); ctx.arc(f * 7, -bh * 0.54, 2, 0, Math.PI * 2); ctx.fill();
+      } else if (en.archetype === 2) {
+        // Horned Flaming Brute
+        ctx.fillStyle = isHurtFlash ? '#fff5dc' : '#3a221d';
+        ctx.fillRect(-bw * 0.38, -16, 11, 16);
+        ctx.fillRect(bw * 0.38 - 11, -16, 11, 16);
+        ctx.fillStyle = isHurtFlash ? '#fff5dc' : '#a83e22';
+        ctx.fillRect(-bw * 0.52, -bh + 14 + walkBob * 0.5, bw * 1.04, bh - 26);
+        // Ember core cracks
+        ctx.fillStyle = isHurtFlash ? '#fff5dc' : '#ff9b38';
+        ctx.fillRect(-bw * 0.2, -bh * 0.62, bw * 0.4, 5);
+        ctx.fillRect(-bw * 0.1, -bh * 0.48, bw * 0.2, 4);
+        // Head & curved horns
+        ctx.fillStyle = isHurtFlash ? '#fff5dc' : '#7d2a1b';
+        ctx.fillRect(-bw * 0.28, -bh + 2, bw * 0.56, 18);
+        ctx.fillStyle = '#d9c5a0';
+        ctx.beginPath(); ctx.moveTo(-bw * 0.24, -bh + 6); ctx.lineTo(-bw * 0.52, -bh - 10); ctx.lineTo(-bw * 0.12, -bh + 2); ctx.closePath(); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(bw * 0.24, -bh + 6); ctx.lineTo(bw * 0.52, -bh - 10); ctx.lineTo(bw * 0.12, -bh + 2); ctx.closePath(); ctx.fill();
+        // Glowing magma eyes & fists
+        ctx.fillStyle = '#ffd24d';
+        ctx.fillRect(f * 5 - 3, -bh + 8, 6, 4);
+        ctx.fillStyle = '#ff7b29';
+        ctx.fillRect(f * bw * 0.42 - 6, -bh * 0.45 + (isWindup ? -14 : 0), 12, 12);
+      } else if (en.archetype === 3) {
+        // Hooded Caster / Necromancer
+        ctx.fillStyle = isHurtFlash ? '#fff5dc' : '#263a42';
+        ctx.beginPath(); ctx.moveTo(-bw * 0.45, 0); ctx.lineTo(-bw * 0.28, -bh + 14); ctx.lineTo(bw * 0.28, -bh + 14); ctx.lineTo(bw * 0.45, 0); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = isHurtFlash ? '#fff5dc' : '#3d6e6c';
+        ctx.beginPath(); ctx.moveTo(-bw * 0.3, -bh + 18); ctx.lineTo(0, -bh - 4); ctx.lineTo(bw * 0.3, -bh + 18); ctx.closePath(); ctx.fill();
+        // Skull mask & glowing eyes
+        ctx.fillStyle = '#e4dfd3';
+        ctx.fillRect(-7, -bh + 12, 14, 12);
+        ctx.fillStyle = isWindup ? '#ffcf48' : '#7ef2df';
+        ctx.fillRect(f * 2 - 2, -bh + 16, 4, 3);
+        // Staff + floating orb
+        ctx.fillStyle = '#6c5240';
+        ctx.fillRect(f * 16, -bh + 6, 4, bh - 8);
+        ctx.fillStyle = isWindup ? '#ffcf48' : '#7ff5e6';
+        ctx.beginPath(); ctx.arc(f * 18, -bh + 2 + Math.sin(clockSec * 6) * 2, 5.5, 0, Math.PI * 2); ctx.fill();
+      } else if (isBoss) {
+        // Crowned multi-phase Boss
+        const phaseCol = en.phase >= 3 ? '#c92e4e' : en.phase === 2 ? '#a8346a' : '#8f2e42';
+        if (en.phase >= 2) {
+          ctx.fillStyle = en.phase >= 3 ? 'rgba(255,90,60,0.22)' : 'rgba(186,96,255,0.2)';
+          ctx.beginPath(); ctx.ellipse(0, -bh * 0.52, bw * 0.78, bh * 0.62, 0, 0, Math.PI * 2); ctx.fill();
+        }
+        // Cape
+        ctx.fillStyle = isHurtFlash ? '#fff5dc' : '#2d1624';
+        ctx.fillRect(-bw * 0.56, -bh + 22, bw * 1.12, bh - 26);
+        // Armored body
+        ctx.fillStyle = isHurtFlash ? '#fff5dc' : phaseCol;
+        ctx.fillRect(-bw * 0.44, -bh + 18, bw * 0.88, bh - 22);
+        // Floating pauldrons
+        ctx.fillStyle = isHurtFlash ? '#fff5dc' : '#d4a648';
+        ctx.fillRect(-bw * 0.62, -bh + 18 + walkBob * 0.4, 16, 16);
+        ctx.fillRect(bw * 0.62 - 16, -bh + 18 - walkBob * 0.4, 16, 16);
+        // Helm & ornate crown
+        ctx.fillStyle = isHurtFlash ? '#fff5dc' : '#402634';
+        ctx.fillRect(-bw * 0.26, -bh + 2, bw * 0.52, 20);
+        ctx.fillStyle = '#ffd46b';
+        ctx.beginPath();
+        ctx.moveTo(-bw * 0.28, -bh + 4); ctx.lineTo(-bw * 0.28, -bh - 12);
+        ctx.lineTo(-bw * 0.12, -bh - 2); ctx.lineTo(0, -bh - 16);
+        ctx.lineTo(bw * 0.12, -bh - 2); ctx.lineTo(bw * 0.28, -bh - 12);
+        ctx.lineTo(bw * 0.28, -bh + 4); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = isWindup ? '#ffea66' : '#ff7b47';
+        ctx.fillRect(f * 6 - 5, -bh + 10, 10, 4);
+        // Greatblade
+        ctx.fillStyle = '#dfe6f2';
+        ctx.fillRect(f * (bw * 0.48) - (f < 0 ? 10 : 0), -bh * 0.72 + (isWindup ? -18 : 0), 10, bh * 0.68);
+      } else {
+        // Armored Orc Walker (0)
+        ctx.fillStyle = isHurtFlash ? '#fff5dc' : '#404842';
+        ctx.fillRect(-10, -14 + walkBob * 0.5, 8, 14);
+        ctx.fillRect(2, -14 - walkBob * 0.5, 8, 14);
+        ctx.fillStyle = isHurtFlash ? '#fff5dc' : '#5e7e67';
+        ctx.fillRect(-bw * 0.42, -bh + 16, bw * 0.84, bh - 28);
+        // Leather belt & pauldron
+        ctx.fillStyle = '#4a3525';
+        ctx.fillRect(-bw * 0.42, -bh * 0.36, bw * 0.84, 5);
+        ctx.fillStyle = '#6c7480';
+        ctx.fillRect(-bw * 0.48, -bh + 16, 12, 10);
+        // Orc head, tusks & eye
+        ctx.fillStyle = isHurtFlash ? '#fff5dc' : '#7ea884';
+        ctx.fillRect(-11, -bh + 2, 22, 16);
+        ctx.fillStyle = '#f2ead7';
+        ctx.fillRect(f * 6, -bh + 14, 3, 4);
+        ctx.fillStyle = '#ff6b4a';
+        ctx.fillRect(f * 4 - 2, -bh + 8, 5, 3);
+        // Iron axe
+        ctx.fillStyle = '#8b95a5';
+        ctx.fillRect(f * 14, -bh + 14 + (isWindup ? -10 : 0), 6, 20);
+      }
+
       // Trailing gold HP bar (#124)
-      const hbw = isBoss ? 84 : isBrute ? 62 : 44, hby = -bh - 14;
-      ctx.fillStyle = 'rgba(22,14,25,0.85)'; ctx.fillRect(-hbw * 0.5 - 1, hby - 1, hbw + 2, 7);
+      const hbw = isBoss ? 88 : isBrute ? 62 : 44, hby = -bh - 14;
+      ctx.fillStyle = 'rgba(22,14,25,0.88)'; ctx.fillRect(-hbw * 0.5 - 1, hby - 1, hbw + 2, 7);
       ctx.fillStyle = '#f5b947'; ctx.fillRect(-hbw * 0.5, hby, hbw * Math.max(0, Math.min(1, tr / en.maxHp)), 5);
       ctx.fillStyle = isBoss ? '#ff6e4a' : '#e05353'; ctx.fillRect(-hbw * 0.5, hby, hbw * Math.max(0, Math.min(1, en.hp / en.maxHp)), 5);
       if (isBoss || isBrute) {
@@ -612,34 +980,133 @@
       ctx.restore();
     }
 
-    // Heroes
+    // Heroes (layered multi-part art for Knight, Mage, Rogue, Saber)
     for (const p of lastPlayers) {
-      const h = HEROES[p.heroClass % 4] || HEROES[0];
+      const hc = p.heroClass % 4;
+      const h = HEROES[hc] || HEROES[0];
       const rim = SLOT_COLORS[(p.slot - 1) % 4] || '#ffd46b';
+      const f = p.facing >= 0 ? 1 : -1;
+      const moving = Math.abs(p.vx) > 0.3 && p.grounded;
+      const stride = moving ? Math.sin(clockSec * 16) * 6 : 0;
+      const bob = moving ? Math.abs(Math.cos(clockSec * 16)) * -3 : Math.sin(clockSec * 3.5) * -1;
+      const sxS = p.grounded ? 1 : 0.89, syS = p.grounded ? 1 : 1.11;
+      const atk = p.attackTicks > 0;
       ctx.save();
       ctx.translate(p.x, p.y);
       if (!p.alive) ctx.globalAlpha = 0.38;
-      const bob = Math.abs(p.vx) > 0.3 && p.grounded ? Math.sin(clockSec * 16) * 2.5 : 0;
-      const sxS = p.grounded ? 1 : 0.88, syS = p.grounded ? 1 : 1.12;
+      // Ground shadow
+      if (p.grounded) {
+        ctx.fillStyle = 'rgba(0,0,0,0.3)';
+        ctx.beginPath(); ctx.ellipse(0, -1, 15, 4, 0, 0, Math.PI * 2); ctx.fill();
+      }
       ctx.scale(sxS, syS);
+
+      // Flowing cape / scarf behind hero
+      const sway = Math.sin(clockSec * 8 + p.slot) * 3 + (moving ? -f * 6 : 0);
       ctx.fillStyle = h.cape;
-      ctx.fillRect(-14, -46 + bob, 28, 34);
-      ctx.strokeStyle = rim; ctx.lineWidth = 2.5;
-      ctx.strokeRect(-14, -46 + bob, 28, 44);
-      ctx.fillStyle = '#f0d8be';
-      ctx.fillRect(-9, -60 + bob, 18, 16);
-      ctx.fillStyle = h.color;
-      ctx.fillRect(-12, -66 + bob, 24, 10); // helm / hood
-      ctx.fillStyle = '#e8eef5';
-      const swordX = p.facing >= 0 ? 14 : -28;
-      ctx.fillRect(swordX, -38 + bob - (p.attackTicks > 0 ? 10 : 0), p.attackTicks > 0 ? 22 : 12, p.attackTicks > 0 ? 8 : 22);
-      if (p.attackTicks > 0) {
-        ctx.strokeStyle = h.color; ctx.lineWidth = 3;
-        ctx.beginPath(); ctx.arc(p.facing * 12, -30, 34, p.facing >= 0 ? -1.1 : 2.0, p.facing >= 0 ? 0.7 : 4.1); ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-f * 4, -44 + bob);
+      ctx.lineTo(-f * 18 + sway, -12 + bob);
+      ctx.lineTo(-f * 2, -16 + bob);
+      ctx.closePath();
+      ctx.fill();
+
+      // Animated boots / legs
+      ctx.fillStyle = '#2c2628';
+      ctx.fillRect(-8 + stride * 0.6, -14, 7, 14);
+      ctx.fillRect(1 - stride * 0.6, -14, 7, 14);
+
+      if (hc === 0) {
+        // Knight: plate cuirass, horned steel helm, shield, broadsword
+        ctx.fillStyle = '#8b95a5';
+        ctx.fillRect(-12, -44 + bob, 24, 30);
+        ctx.fillStyle = '#cbd4e2';
+        ctx.fillRect(-8, -42 + bob, 16, 12);
+        // Helm & horns
+        ctx.fillStyle = '#9aa4b4';
+        ctx.fillRect(-10, -61 + bob, 20, 18);
+        ctx.fillStyle = '#1b1d24';
+        ctx.fillRect(f * 2 - 4, -55 + bob, 8, 4);
+        ctx.fillStyle = '#e8dec5';
+        ctx.beginPath(); ctx.moveTo(-8, -59 + bob); ctx.lineTo(-16, -70 + bob); ctx.lineTo(-4, -61 + bob); ctx.closePath(); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(8, -59 + bob); ctx.lineTo(16, -70 + bob); ctx.lineTo(4, -61 + bob); ctx.closePath(); ctx.fill();
+        // Heater shield
+        ctx.fillStyle = '#b03e2c';
+        ctx.fillRect(-f * 14 - 4, -38 + bob, 8, 18);
+        ctx.strokeStyle = '#e8b954'; ctx.lineWidth = 1.5;
+        ctx.strokeRect(-f * 14 - 4, -38 + bob, 8, 18);
+        // Broadsword
+        ctx.fillStyle = '#e8eef5';
+        if (atk) ctx.fillRect(f > 0 ? 12 : -36, -34 + bob, 24, 6);
+        else ctx.fillRect(f > 0 ? 11 : -16, -42 + bob, 5, 24);
+      } else if (hc === 1) {
+        // Mage: flowing arcane robe, pointed hat, glowing crystal staff
+        ctx.fillStyle = '#2d4b8a';
+        ctx.beginPath(); ctx.moveTo(-14, -4 + bob * 0.4); ctx.lineTo(-10, -44 + bob); ctx.lineTo(10, -44 + bob); ctx.lineTo(14, -4 + bob * 0.4); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#68c4d8';
+        ctx.fillRect(-10, -28 + bob, 20, 4);
+        // Face & pointed hat
+        ctx.fillStyle = '#f0d8be';
+        ctx.fillRect(-8, -57 + bob, 16, 14);
+        ctx.fillStyle = '#233b6e';
+        ctx.fillRect(-16, -59 + bob, 32, 5);
+        ctx.beginPath(); ctx.moveTo(-11, -59 + bob); ctx.lineTo(0, -78 + bob); ctx.lineTo(11, -59 + bob); ctx.closePath(); ctx.fill();
+        // Glowing crystal staff
+        ctx.fillStyle = '#6e4e35';
+        ctx.fillRect(f * 14, -56 + bob, 4, 48);
+        ctx.fillStyle = '#7ef6ff';
+        ctx.beginPath(); ctx.arc(f * 16, -58 + bob, atk ? 7 : 5, 0, Math.PI * 2); ctx.fill();
+        if (atk) {
+          ctx.strokeStyle = 'rgba(104,196,216,0.75)'; ctx.lineWidth = 2.5;
+          ctx.beginPath(); ctx.arc(f * 16, -58 + bob, 14, 0, Math.PI * 2); ctx.stroke();
+        }
+      } else if (hc === 2) {
+        // Rogue: leather tunic, dark hood, scarf, twin daggers
+        ctx.fillStyle = '#3c3138';
+        ctx.fillRect(-11, -44 + bob, 22, 30);
+        ctx.fillStyle = '#e07b5a';
+        ctx.fillRect(-11, -44 + bob, 22, 6);
+        // Head & pointed hood
+        ctx.fillStyle = '#f0d8be';
+        ctx.fillRect(-7, -56 + bob, 14, 12);
+        ctx.fillStyle = '#2e2630';
+        ctx.beginPath(); ctx.moveTo(-11, -46 + bob); ctx.lineTo(-9, -64 + bob); ctx.lineTo(10, -61 + bob); ctx.lineTo(9, -48 + bob); ctx.closePath(); ctx.fill();
+        // Twin curved daggers
+        ctx.fillStyle = '#dce6f2';
+        ctx.fillRect(f > 0 ? 11 : -23, -34 + bob + (atk ? -4 : 0), 12, 4);
+        ctx.fillRect(f > 0 ? -18 : 6, -28 + bob, 12, 4);
+      } else {
+        // Saber: sleek visor helm, armored mantle, glowing energy blade
+        ctx.fillStyle = '#2a5954';
+        ctx.fillRect(-11, -44 + bob, 22, 30);
+        ctx.fillStyle = '#8cd47e';
+        ctx.fillRect(-11, -42 + bob, 22, 5);
+        // Visor helm & crest fin
+        ctx.fillStyle = '#39464d';
+        ctx.fillRect(-9, -60 + bob, 18, 17);
+        ctx.fillStyle = '#9ef58e';
+        ctx.fillRect(f * 2 - 5, -54 + bob, 10, 4);
+        ctx.fillStyle = '#8cd47e';
+        ctx.beginPath(); ctx.moveTo(-2, -60 + bob); ctx.lineTo(-f * 8, -71 + bob); ctx.lineTo(4, -60 + bob); ctx.closePath(); ctx.fill();
+        // Energy blade
+        ctx.fillStyle = '#c8ffd1';
+        ctx.shadowColor = '#8cd47e';
+        ctx.shadowBlur = lowFlash ? 0 : 8;
+        if (atk) ctx.fillRect(f > 0 ? 12 : -40, -34 + bob, 28, 5);
+        else ctx.fillRect(f > 0 ? 12 : -16, -48 + bob, 4, 28);
+        ctx.shadowBlur = 0;
+      }
+
+      // Subtle slot rim outline at feet & attack arc
+      ctx.strokeStyle = rim; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.ellipse(0, -1, 14, 3.5, 0, 0, Math.PI * 2); ctx.stroke();
+      if (atk) {
+        ctx.strokeStyle = h.color; ctx.lineWidth = 3.5;
+        ctx.beginPath(); ctx.arc(f * 12, -30 + bob, 34, f >= 0 ? -1.1 : 2.0, f >= 0 ? 0.7 : 4.1); ctx.stroke();
       }
       if (p.slot === localSlot && netRole !== 'solo') {
         ctx.fillStyle = rim;
-        ctx.beginPath(); ctx.moveTo(-6, -78); ctx.lineTo(6, -78); ctx.lineTo(0, -70); ctx.closePath(); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(-6, -82); ctx.lineTo(6, -82); ctx.lineTo(0, -74); ctx.closePath(); ctx.fill();
       }
       ctx.restore();
     }
@@ -826,7 +1293,7 @@
             screen = isControllerSuppressed() ? 'controller' : 'playing';
             renderUI();
           } }),
-          el('button', { className: 'ec-btn', text: 'Private Rooms', onClick: () => { lobbyOpen = true; renderLobby(); renderUI(); } }),
+          el('button', { className: 'ec-btn', text: 'Private Rooms', onClick: () => { openLobbyModal(); } }),
         ]),
       ]),
     ]);
@@ -931,12 +1398,14 @@
     renderSettings();
 
     // Lobby modal
+    dom.lobbyTitle = el('div', { style: { fontSize: '18px', fontWeight: '700', color: '#e6b85c' }, text: 'Private Rooms' });
+    dom.lobbyCloseBtn = el('button', { className: 'ec-btn', text: 'Close', onClick: () => { closeLobbyModal(); } });
     dom.lobbyBody = el('div', { style: { display: 'flex', flexDirection: 'column', gap: '8px' } });
     dom.lobbyOverlay = el('div', { className: 'ec-overlay', style: { display: 'none' } }, [
       el('div', { className: 'ec-card' }, [
-        el('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' } }, [
-          el('div', { style: { fontSize: '18px', fontWeight: '700', color: '#e6b85c' }, text: 'Private Rooms (Up to 4P)' }),
-          el('button', { className: 'ec-btn', text: 'Close', onClick: () => { lobbyOpen = false; renderUI(); } }),
+        el('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px', gap: '8px' } }, [
+          dom.lobbyTitle,
+          dom.lobbyCloseBtn,
         ]),
         dom.lobbyBody,
       ]),
@@ -993,7 +1462,10 @@
     if (!dom.settingsBody) return;
     dom.settingsBody.innerHTML = '';
     const keyInput = el('input', { className: 'ec-input', type: 'password', autocomplete: 'off', maxlength: '128', placeholder: '8–128 chars (memory only)', value: playtestKey });
-    keyInput.addEventListener('input', () => { playtestKey = keyInput.value.trim(); });
+    keyInput.addEventListener('input', () => {
+      const next = keyInput.value.trim();
+      if (next !== playtestKey) { playtestKey = next; keyVerified = false; keyError = ''; }
+    });
     const nameInput = el('input', { className: 'ec-input', maxlength: '24', value: playerName });
     nameInput.addEventListener('input', () => { const t = nameInput.value.trim(); if (t) playerName = t.slice(0, 24); });
     const modeRow = el('div', { className: 'ec-grid2' }, [
@@ -1042,13 +1514,51 @@
   function sendChatMessage(raw) {
     const text = String(raw || '').trim().slice(0, 200);
     if (!text) return;
-    chatMessages.push({ slot: localSlot, name: playerName, text });
+    const msg = { slot: localSlot, name: playerName, text };
+    chatMessages.push(msg);
     if (chatMessages.length > 100) chatMessages.shift();
+    if (netRole !== 'solo') sendChatPacket(msg);
     renderChat();
   }
 
+  function encodeSignalEnvelope(obj) {
+    const json = JSON.stringify(obj);
+    const bytes = new TextEncoder().encode(json);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin);
+  }
+
+  function decodeSignalEnvelope(code) {
+    if (typeof code !== 'string') return null;
+    const trimmed = code.trim();
+    if (!trimmed || trimmed.length > 65536 || trimmed.length % 4 !== 0) return null;
+    if (!/^[A-Za-z0-9+/]+={0,2}$/.test(trimmed)) return null;
+    try {
+      const bin = atob(trimmed);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const data = JSON.parse(new TextDecoder().decode(bytes));
+      if (!data || typeof data !== 'object') return null;
+      if (data.game !== 'ember-coop' || data.version !== 2 || data.protocol !== 3) return null;
+      if (data.type !== 'offer' && data.type !== 'answer') return null;
+      if (typeof data.session !== 'string' || !/^[0-9a-f]{32}$/.test(data.session)) return null;
+      if (typeof data.sdp !== 'string' || !data.sdp.startsWith('v=0') || data.sdp.length > 32768) return null;
+      if (!Array.isArray(data.ice) || !data.ice.length || data.ice.length > 64) return null;
+      for (const c of data.ice) {
+        if (!Array.isArray(c) || c.length !== 3) return null;
+        if (typeof c[0] !== 'string' || c[0].length > 256) return null;
+        if (typeof c[1] !== 'number' || !Number.isInteger(c[1]) || c[1] < 0 || c[1] > 65535) return null;
+        if (typeof c[2] !== 'string' || !c[2].startsWith('candidate:') || c[2].length > 4096) return null;
+      }
+      return data;
+    } catch {
+      return null;
+    }
+  }
+
   async function postLobby(payload) {
-    if (playtestKey.length < 8) return { error: 'Enter a valid playtest key (8–128 chars) in Settings first.' };
+    if (playtestKey.length < 8) return { status: 0, code: 'missing_key', error: 'Enter a valid playtest key (8–128 chars).' };
     try {
       const resp = await fetch(LOBBY_ENDPOINT, {
         method: 'POST',
@@ -1056,10 +1566,35 @@
         body: JSON.stringify({ version: 1, retryCapable: true, ...payload }),
       });
       const json = await resp.json().catch(() => ({}));
-      if (!resp.ok) return { error: `Room error (HTTP ${resp.status} · ${json.error || 'unknown'})` };
-      return json;
+      if (!resp.ok) {
+        const code = typeof json.error === 'string' ? json.error : 'unknown_error';
+        return { status: resp.status, code, error: `Room error (HTTP ${resp.status} · ${code})` };
+      }
+      return { status: resp.status, ...json };
     } catch {
-      return { error: 'Room service unreachable.' };
+      return { status: 0, code: 'unreachable', error: 'Room service unreachable.' };
+    }
+  }
+
+  async function fetchIceServers(force = false) {
+    const now = Date.now();
+    if (!force && lastIce && now < iceExp - 30000) return lastIce;
+    try {
+      // /v1/ice CORS preflight only allows Authorization (no Content-Type).
+      const resp = await fetch(ICE_ENDPOINT, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${playtestKey}` },
+      });
+      if (!resp.ok) return null;
+      const payload = await resp.json().catch(() => null);
+      if (!payload || !Array.isArray(payload.iceServers)) return null;
+      const servers = payload.iceServers.filter((s) => s && (Array.isArray(s.urls) ? s.urls.length : typeof s.urls === 'string'));
+      if (!servers.length) return null;
+      lastIce = servers;
+      iceExp = Number(payload.expiresAt) ? Number(payload.expiresAt) * 1000 : now + 300000;
+      return lastIce;
+    } catch {
+      return null;
     }
   }
 
@@ -1069,64 +1604,560 @@
     return Array.from(buf, (b) => b.toString(16).padStart(2, '0')).join('');
   }
 
-  async function refreshRooms() {
-    const r = await postLobby({ action: 'list' });
-    if (r.error) { roomStatus = r.error; openRooms = []; }
-    else { openRooms = Array.isArray(r.rooms) ? r.rooms : []; roomStatus = openRooms.length ? 'Select a room or create one.' : 'No open rooms · create yours.'; }
+  function stopDirPolling() {
+    if (dirPollTimer) { clearInterval(dirPollTimer); dirPollTimer = null; }
+  }
+
+  function startDirPolling() {
+    stopDirPolling();
+    if (!lobbyOpen || !keyVerified || roomId) return;
+    dirPollTimer = setInterval(() => {
+      if (!lobbyOpen || !keyVerified || roomId) { stopDirPolling(); return; }
+      refreshRooms();
+    }, 5000);
+  }
+
+  function stopSyncPolling() {
+    if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+  }
+
+  function startSyncPolling() {
+    stopSyncPolling();
+    if (!roomId || !seat) return;
+    pollTimer = setInterval(() => {
+      if (!roomId || !seat) { stopSyncPolling(); return; }
+      syncRoomTick();
+    }, 2000);
+  }
+
+  function closePeerEntry(entry) {
+    if (!entry) return;
+    try { entry.gameChan?.close(); } catch { /* ignore */ }
+    try { entry.chatChan?.close(); } catch { /* ignore */ }
+    try { entry.pc?.close(); } catch { /* ignore */ }
+  }
+
+  function teardownRtc() {
+    for (const entry of roomPeers.values()) closePeerEntry(entry);
+    roomPeers.clear();
+    try { guestGameChan?.close(); } catch { /* ignore */ }
+    try { guestChatChan?.close(); } catch { /* ignore */ }
+    try { guestPc?.close(); } catch { /* ignore */ }
+    guestGameChan = null; guestChatChan = null; guestPc = null;
+    guestSig = ''; guestAppliedRemote = ''; guestPublishing = false;
+  }
+
+  function openLobbyModal() {
+    lobbyOpen = true;
+    if (keyVerified && !roomId) {
+      refreshRooms();
+      startDirPolling();
+    }
     renderLobby();
+    renderUI();
+  }
+
+  function closeLobbyModal() {
+    lobbyOpen = false;
+    stopDirPolling();
+    renderUI();
+  }
+
+  function changePlaytestKey() {
+    stopDirPolling();
+    playtestKey = '';
+    keyVerified = false;
+    keyError = '';
+    openRooms = [];
+    lastIce = null;
+    iceExp = 0;
+    roomStatus = 'Enter your playtest key (8–128 chars) to continue.';
+    renderLobby();
+  }
+
+  async function verifyKeyAndContinue(rawKey) {
+    const k = String(rawKey ?? playtestKey).trim();
+    playtestKey = k;
+    if (k.length < 8 || k.length > 128) {
+      keyVerified = false;
+      keyError = 'Playtest key must be 8–128 characters.';
+      renderLobby();
+      return false;
+    }
+    keyBusy = true;
+    keyError = '';
+    renderLobby();
+    const res = await postLobby({ action: 'list' });
+    keyBusy = false;
+    if (res.status === 401 || res.status === 403) {
+      keyVerified = false;
+      keyError = 'Playtest key invalid or expired';
+      openRooms = [];
+      renderLobby();
+      return false;
+    }
+    if (res.error) {
+      keyVerified = false;
+      keyError = res.error;
+      openRooms = [];
+      renderLobby();
+      return false;
+    }
+    keyVerified = true;
+    keyError = '';
+    openRooms = Array.isArray(res.rooms) ? res.rooms : [];
+    roomStatus = openRooms.length ? 'Select an open room or create one.' : 'No open rooms · create yours.';
+    if (pendingAutoJoinRoom) {
+      const target = pendingAutoJoinRoom;
+      pendingAutoJoinRoom = '';
+      await joinRoomById(target);
+      return true;
+    }
+    startDirPolling();
+    renderLobby();
+    return true;
+  }
+
+  async function refreshRooms() {
+    if (dirInFlight || !keyVerified) return;
+    dirInFlight = true;
+    const r = await postLobby({ action: 'list' });
+    dirInFlight = false;
+    if (r.status === 401 || r.status === 403) {
+      keyVerified = false;
+      keyError = 'Playtest key invalid or expired';
+      openRooms = [];
+      stopDirPolling();
+    } else if (r.error) {
+      roomStatus = r.error;
+      openRooms = [];
+    } else {
+      openRooms = Array.isArray(r.rooms) ? r.rooms : [];
+      roomStatus = openRooms.length ? 'Select an open room or create one.' : 'No open rooms · create yours.';
+    }
+    if (lobbyOpen && !roomId) renderLobby();
+  }
+
+  function gatherIceEnvelope(pc, type, sessionId) {
+    return new Promise((resolve) => {
+      const collected = [];
+      let settleTimer = null;
+      let hardTimer = null;
+      let finished = false;
+      const done = () => {
+        if (finished) return;
+        finished = true;
+        if (settleTimer) clearTimeout(settleTimer);
+        if (hardTimer) clearTimeout(hardTimer);
+        pc.removeEventListener('icecandidate', onCand);
+        pc.removeEventListener('icegatheringstatechange', onState);
+        const sdp = pc.localDescription?.sdp || '';
+        if (!sdp.startsWith('v=0') || !collected.length) {
+          resolve('');
+          return;
+        }
+        resolve(encodeSignalEnvelope({
+          game: 'ember-coop',
+          version: 2,
+          protocol: 3,
+          type,
+          session: sessionId,
+          sdp,
+          ice: collected.slice(0, 64),
+        }));
+      };
+      const onCand = (ev) => {
+        const c = ev.candidate;
+        if (c && c.candidate && collected.length < 64) {
+          collected.push([c.sdpMid || '0', c.sdpMLineIndex ?? 0, c.candidate]);
+          if (!settleTimer) settleTimer = setTimeout(done, 2500);
+        }
+      };
+      const onState = () => {
+        if (pc.iceGatheringState === 'complete') done();
+      };
+      pc.addEventListener('icecandidate', onCand);
+      pc.addEventListener('icegatheringstatechange', onState);
+      if (pc.iceGatheringState === 'complete') { done(); return; }
+      hardTimer = setTimeout(done, 8000);
+    });
+  }
+
+  function attachNegotiatedChannels(pc, remoteSlot, onOpen) {
+    const chatChan = pc.createDataChannel('chat', { id: 1, negotiated: true, ordered: true });
+    const gameChan = pc.createDataChannel('gameplay', { id: 3, negotiated: true, ordered: false, maxRetransmits: 0 });
+    chatChan.binaryType = 'arraybuffer';
+    gameChan.binaryType = 'arraybuffer';
+    chatChan.addEventListener('message', (e) => handleIncomingFramed(remoteSlot, e.data));
+    gameChan.addEventListener('message', (e) => handleIncomingFramed(remoteSlot, e.data));
+    gameChan.addEventListener('open', () => {
+      peerEstablished = true;
+      roomConnStatus = 'Connected';
+      if (onOpen) onOpen();
+      if (lobbyOpen) renderLobby();
+    });
+    gameChan.addEventListener('close', () => {
+      if (netRole === 'host') {
+        const entry = roomPeers.get(remoteSlot);
+        if (entry) entry.connected = false;
+      }
+      if (lobbyOpen) renderLobby();
+    });
+    return { chatChan, gameChan };
+  }
+
+  async function ensureHostOffer(slot, epoch) {
+    if (typeof RTCPeerConnection === 'undefined') { roomConnStatus = 'WebRTC unavailable'; return; }
+    let entry = roomPeers.get(slot);
+    if (entry && entry.epoch === epoch && (entry.publishing || entry.offerSig)) return;
+    if (entry) closePeerEntry(entry);
+    const session = randomHex32();
+    entry = { slot, epoch, session, pc: null, gameChan: null, chatChan: null, offerSig: '', appliedAnswer: '', connected: false, publishing: true };
+    roomPeers.set(slot, entry);
+    roomConnStatus = `Preparing connection for P${slot}…`;
+    if (lobbyOpen) renderLobby();
+
+    const servers = await fetchIceServers(epoch === 1);
+    if (!servers || roomId === '' || roomPeers.get(slot) !== entry) { entry.publishing = false; return; }
+    const policy = (roomRoute === 'relay' || epoch === 1) ? 'relay' : 'all';
+    const pc = new RTCPeerConnection({ iceServers: servers, iceTransportPolicy: policy });
+    entry.pc = pc;
+    const { chatChan, gameChan } = attachNegotiatedChannels(pc, slot, () => {
+      entry.connected = true;
+      coreCmd(3, slot, 1);
+      sendChatPacket({ slot: 1, name: playerName, text: `${playerName} joined.` });
+    });
+    entry.chatChan = chatChan;
+    entry.gameChan = gameChan;
+    pc.addEventListener('connectionstatechange', () => {
+      if (pc.connectionState === 'connected') { entry.connected = true; peerEstablished = true; roomConnStatus = 'Connected'; }
+      else if (pc.connectionState === 'failed') { roomConnStatus = `P${slot} connection failed`; }
+      if (lobbyOpen) renderLobby();
+    });
+    try {
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      const env = await gatherIceEnvelope(pc, 'offer', session);
+      if (!env || roomPeers.get(slot) !== entry) { entry.publishing = false; return; }
+      entry.offerSig = env;
+      entry.publishing = false;
+      await postLobby({ action: 'sync', id: roomId, seat, targetSlot: slot, epoch, signal: env, ready: entry.connected });
+    } catch {
+      entry.publishing = false;
+      roomConnStatus = `P${slot} offer failed`;
+    }
+  }
+
+  async function applyHostAnswer(slot, answerCode) {
+    const entry = roomPeers.get(slot);
+    if (!entry || !entry.pc || !answerCode || entry.appliedAnswer === answerCode) return;
+    const env = decodeSignalEnvelope(answerCode);
+    if (!env || env.type !== 'answer' || env.session !== entry.session) return;
+    entry.appliedAnswer = answerCode;
+    try {
+      await entry.pc.setRemoteDescription({ type: 'answer', sdp: env.sdp });
+      for (const [mid, mIdx, cand] of env.ice) {
+        try { await entry.pc.addIceCandidate({ sdpMid: mid, sdpMLineIndex: mIdx, candidate: cand }); } catch { /* ignore */ }
+      }
+      roomConnStatus = `Connecting to P${slot}…`;
+    } catch {
+      roomConnStatus = `P${slot} answer rejected`;
+    }
+  }
+
+  async function handleGuestOffer(offerCode, epoch) {
+    if (typeof RTCPeerConnection === 'undefined') { roomConnStatus = 'WebRTC unavailable'; return; }
+    if (!offerCode || guestPublishing || (guestAppliedRemote === offerCode && guestEpoch === epoch)) return;
+    const env = decodeSignalEnvelope(offerCode);
+    if (!env || env.type !== 'offer') return;
+    teardownRtc();
+    guestEpoch = epoch;
+    guestAppliedRemote = offerCode;
+    guestPublishing = true;
+    roomConnStatus = 'Connecting to host…';
+    if (lobbyOpen) renderLobby();
+
+    const servers = await fetchIceServers(epoch === 1);
+    if (!servers || !roomId || netRole !== 'client') { guestPublishing = false; return; }
+    const policy = (roomRoute === 'relay' || epoch === 1) ? 'relay' : 'all';
+    const pc = new RTCPeerConnection({ iceServers: servers, iceTransportPolicy: policy });
+    guestPc = pc;
+    const { chatChan, gameChan } = attachNegotiatedChannels(pc, 1, () => {
+      peerEstablished = true;
+      roomConnStatus = 'Connected';
+      screen = isControllerSuppressed() ? 'controller' : 'playing';
+      renderUI();
+    });
+    guestChatChan = chatChan;
+    guestGameChan = gameChan;
+    pc.addEventListener('connectionstatechange', () => {
+      if (pc.connectionState === 'connected') {
+        peerEstablished = true;
+        roomConnStatus = 'Connected';
+      } else if (pc.connectionState === 'failed' && !peerEstablished) {
+        roomConnStatus = 'Connection failed';
+      }
+      if (lobbyOpen) renderLobby();
+    });
+    try {
+      await pc.setRemoteDescription({ type: 'offer', sdp: env.sdp });
+      for (const [mid, mIdx, cand] of env.ice) {
+        try { await pc.addIceCandidate({ sdpMid: mid, sdpMLineIndex: mIdx, candidate: cand }); } catch { /* ignore */ }
+      }
+      const answer = await pc.createAnswer();
+      await pc.setLocalDescription(answer);
+      const ansEnv = await gatherIceEnvelope(pc, 'answer', env.session);
+      guestPublishing = false;
+      if (!ansEnv || guestPc !== pc) return;
+      guestSig = ansEnv;
+      await postLobby({ action: 'sync', id: roomId, seat, epoch, signal: ansEnv, ready: peerEstablished });
+    } catch {
+      guestPublishing = false;
+      roomConnStatus = 'Guest answer failed';
+    }
+  }
+
+  async function syncRoomTick() {
+    if (syncInFlight || !roomId || !seat) return;
+    syncInFlight = true;
+    const payload = { action: 'sync', id: roomId, seat, epoch: roomEpoch, ready: peerEstablished };
+    const res = await postLobby(payload);
+    syncInFlight = false;
+    if (res.status === 404 || res.code === 'room_not_found' || res.code === 'not_found') {
+      // Sticky establishment: room cleanup 404 after connecting never drops active gameplay!
+      if (peerEstablished) {
+        stopSyncPolling();
+        roomConnStatus = 'Connected (room closed)';
+        if (lobbyOpen) renderLobby();
+        return;
+      }
+      stopSyncPolling();
+      teardownRtc();
+      roomId = ''; seat = ''; netRole = 'solo';
+      roomConnStatus = 'Room expired';
+      roomStatus = 'Room expired or closed.';
+      if (lobbyOpen) { startDirPolling(); renderLobby(); }
+      return;
+    }
+    if (res.error) return;
+    if (typeof res.epoch === 'number') roomEpoch = res.epoch;
+    if (typeof res.retrySupported === 'boolean') roomRetrySupported = res.retrySupported;
+    if (Array.isArray(res.peers)) lastLobbyPeers = res.peers;
+
+    if (netRole === 'host') {
+      for (const p of lastLobbyPeers) {
+        if (!p || p.slot < 2 || !p.occupied) continue;
+        if (!p.connected) {
+          await ensureHostOffer(p.slot, p.epoch ?? roomEpoch);
+          if (p.signal) await applyHostAnswer(p.slot, p.signal);
+        }
+      }
+    } else if (netRole === 'client') {
+      if (res.signal && !peerEstablished) {
+        await handleGuestOffer(res.signal, roomEpoch);
+      }
+    }
+    if (lobbyOpen) renderLobby();
+  }
+
+  async function createRoom() {
+    if (!keyVerified) { roomStatus = 'Verify your playtest key first.'; renderLobby(); return; }
+    stopDirPolling();
+    seat = randomHex32();
+    const res = await postLobby({
+      action: 'create',
+      name: `${(playerName || 'Adventurer').slice(0, 18)} Party`,
+      seat,
+      maxPlayers: roomMaxPlayers,
+      mode: playMode,
+    });
+    if (res.error) {
+      roomStatus = res.error;
+      startDirPolling();
+      renderLobby();
+      return;
+    }
+    roomId = res.id;
+    netRole = 'host';
+    roomEpoch = 0;
+    peerEstablished = false;
+    roomRetrySupported = !!res.retrySupported;
+    lastLobbyPeers = [{ slot: 1, occupied: true, connected: true }];
+    roomConnStatus = 'Waiting for players…';
+    initCore(1, 1, stageIndex);
+    screen = isControllerSuppressed() ? 'controller' : 'playing';
+    roomStatus = `Room ${roomId} created (host P1). Waiting for players…`;
+    startSyncPolling();
+    renderLobby();
+    renderUI();
+  }
+
+  async function joinRoomById(rawId) {
+    const rid = String(rawId || '').trim().toUpperCase();
+    if (!/^[A-F0-9]{8}$/.test(rid)) {
+      roomStatus = 'Enter an 8-hex-char Room ID.';
+      renderLobby();
+      return;
+    }
+    stopDirPolling();
+    seat = randomHex32();
+    const res = await postLobby({ action: 'join', id: rid, seat, controllerOnly: isControllerSuppressed() });
+    if (res.error) {
+      roomStatus = res.error;
+      startDirPolling();
+      renderLobby();
+      return;
+    }
+    roomId = rid;
+    netRole = 'client';
+    roomEpoch = 0;
+    peerEstablished = false;
+    roomRetrySupported = !!res.retrySupported;
+    roomMaxPlayers = res.maxPlayers || 4;
+    if (res.mode === 'shared_screen') playMode = 'shared_screen';
+    const mySlot = res.slot || 2;
+    initCore(2, mySlot, stageIndex);
+    screen = isControllerSuppressed() ? 'controller' : 'playing';
+    roomConnStatus = 'Waiting for host offer…';
+    roomStatus = `Joined ${rid} as P${mySlot}.`;
+    startSyncPolling();
+    syncRoomTick();
+    renderLobby();
+    renderUI();
+  }
+
+  async function leaveCurrentRoom() {
+    const rid = roomId, oldSeat = seat;
+    stopSyncPolling();
+    teardownRtc();
+    roomId = ''; seat = ''; netRole = 'solo'; peerEstablished = false;
+    lastLobbyPeers = []; roomConnStatus = 'Idle';
+    if (rid && oldSeat) await postLobby({ action: 'leave', id: rid, seat: oldSeat });
+    initCore(1, 1, stageIndex);
+    roomStatus = 'Left room.';
+    if (lobbyOpen && keyVerified) { refreshRooms(); startDirPolling(); }
+    renderLobby();
+    renderUI();
   }
 
   function renderLobby() {
     if (!dom.lobbyBody) return;
     dom.lobbyBody.innerHTML = '';
-    const keyInput = el('input', { className: 'ec-input', type: 'password', autocomplete: 'off', placeholder: 'Playtest key (memory only)', value: playtestKey });
-    keyInput.addEventListener('input', () => { playtestKey = keyInput.value.trim(); });
-    const roomInput = el('input', { className: 'ec-input', maxlength: '8', placeholder: 'Room ID (8 hex chars)', value: prefillRoom });
+
+    // Active Room Card (when inside a room)
+    if (roomId) {
+      if (dom.lobbyTitle) dom.lobbyTitle.textContent = `Room ${roomId}`;
+      const seatPills = [];
+      for (let s = 1; s <= roomMaxPlayers; s++) {
+        const peerInfo = lastLobbyPeers.find((p) => p.slot === s);
+        const isLocal = s === localSlot;
+        const occupied = s === 1 || isLocal || (peerInfo && peerInfo.occupied);
+        const connected = isLocal || (peerInfo && peerInfo.connected) || (s === 1 && peerEstablished);
+        seatPills.push(el('span', {
+          className: 'ec-pill',
+          text: `P${s}${isLocal ? ' (You)' : connected ? ' · Ready' : occupied ? ' · Joining' : ' · Open'}`,
+          style: {
+            borderColor: occupied ? SLOT_COLORS[(s - 1) % 4] : 'rgba(230,184,92,0.22)',
+            background: isLocal ? 'rgba(216,107,40,0.34)' : connected ? 'rgba(92,184,120,0.22)' : 'rgba(26,22,20,0.7)',
+            color: occupied ? '#f3ead7' : '#8f8472',
+          },
+        }));
+      }
+      dom.lobbyBody.append(
+        el('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '6px' } }, [
+          el('div', { style: { fontSize: '13px', fontWeight: '700', color: '#ffd46b' }, text: `Room ID: ${roomId}` }),
+          el('span', { className: 'ec-pill', text: roomConnStatus }),
+        ]),
+        el('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '6px', margin: '4px 0' } }, seatPills),
+        el('div', { style: { fontSize: '12px', color: '#b8aa92' }, text: roomStatus }),
+        el('div', { className: 'ec-grid2', style: { marginTop: '6px' } }, [
+          el('button', { className: 'ec-btn primary', text: 'Play', onClick: () => closeLobbyModal() }),
+          el('button', { className: 'ec-btn', text: 'Leave Room', onClick: () => leaveCurrentRoom() }),
+        ]),
+      );
+      return;
+    }
+
+    // Step 1: Playtest Key Gate
+    if (!keyVerified) {
+      if (dom.lobbyTitle) dom.lobbyTitle.textContent = 'Private Rooms · Playtest Key';
+      const keyInput = el('input', {
+        className: 'ec-input',
+        type: 'password',
+        autocomplete: 'off',
+        maxlength: '128',
+        placeholder: 'Enter playtest key (memory only)',
+        value: playtestKey,
+      });
+      keyInput.addEventListener('input', () => { playtestKey = keyInput.value.trim(); });
+      keyInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') verifyKeyAndContinue(keyInput.value);
+      });
+      dom.lobbyBody.append(
+        el('div', { style: { fontSize: '12px', color: '#b8aa92' }, text: pendingAutoJoinRoom ? `Enter your playtest key to join room ${pendingAutoJoinRoom}.` : 'Enter the playtest key to browse or host private rooms. Never saved to browser storage.' }),
+        keyInput,
+        keyError ? el('div', { style: { fontSize: '12px', color: '#ff7a6b', fontWeight: '600' }, text: keyError }) : null,
+        el('div', { className: 'ec-grid2', style: { marginTop: '4px' } }, [
+          el('button', { className: 'ec-btn primary', text: keyBusy ? 'Verifying…' : 'Continue', onClick: () => verifyKeyAndContinue(keyInput.value) }),
+          el('button', { className: 'ec-btn', text: 'Back', onClick: () => closeLobbyModal() }),
+        ]),
+      );
+      return;
+    }
+
+    // Step 2: Open Rooms Directory
+    if (dom.lobbyTitle) dom.lobbyTitle.textContent = 'Private Rooms · Open Rooms';
+    const nameInput = el('input', { className: 'ec-input', maxlength: '24', placeholder: 'Player name', value: playerName });
+    nameInput.addEventListener('input', () => { const t = nameInput.value.trim(); if (t) playerName = t.slice(0, 24); });
+    const roomInput = el('input', { className: 'ec-input', maxlength: '8', placeholder: 'Room ID (8 hex)', value: prefillRoom });
+    const capBtns = [2, 3, 4].map((cap) => el('button', {
+      className: `ec-btn${roomMaxPlayers === cap ? ' active' : ''}`,
+      style: { minWidth: '48px', padding: '4px 8px' },
+      text: `${cap}P`,
+      onClick: () => { roomMaxPlayers = cap; renderLobby(); },
+    }));
+    const modeBtns = [
+      el('button', { className: `ec-btn${playMode === 'direct' ? ' active' : ''}`, text: 'Direct', onClick: () => { playMode = 'direct'; renderLobby(); renderUI(); } }),
+      el('button', { className: `ec-btn${playMode === 'shared_screen' ? ' active' : ''}`, text: 'Shared Screen', onClick: () => { playMode = 'shared_screen'; renderLobby(); renderUI(); } }),
+    ];
+
+    const listWrap = el('div', { style: { display: 'flex', flexDirection: 'column', gap: '6px', maxHeight: '180px', overflowY: 'auto' } });
+    if (openRooms.length) {
+      for (const r of openRooms) {
+        listWrap.append(el('button', {
+          className: 'ec-btn',
+          style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', textAlign: 'left' },
+          text: `Join ${r.id} · ${r.players}/${r.capacity || r.maxPlayers || 4} · ${r.mode === 'shared_screen' ? 'Shared Screen' : 'Direct'} · ${r.name || 'Party'}`,
+          onClick: () => joinRoomById(r.id),
+        }));
+      }
+    } else {
+      listWrap.append(el('div', { style: { fontSize: '12px', color: '#8f8472', padding: '8px 4px' }, text: 'No open rooms right now. Create one below!' }));
+    }
+
     dom.lobbyBody.append(
-      el('div', { style: { fontSize: '12px', color: '#b8aa92' }, text: roomStatus }),
-      keyInput,
-      el('div', { className: 'ec-grid2' }, [
-        el('button', { className: 'ec-btn primary', text: 'Create 4P Room', onClick: async () => {
-          seat = randomHex32();
-          const res = await postLobby({ action: 'create', name: `${playerName.slice(0, 18)} Party`, seat, maxPlayers: 4, mode: playMode });
-          if (res.error) roomStatus = res.error;
-          else { roomId = res.id; netRole = 'host'; initCore(1, 1, stageIndex); roomStatus = `Room ${roomId} created (host P1). Waiting for players…`; }
-          renderLobby();
-        } }),
-        el('button', { className: 'ec-btn', text: 'Refresh List', onClick: refreshRooms }),
+      el('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px', flexWrap: 'wrap' } }, [
+        el('div', { style: { fontSize: '12px', color: '#b8aa92' }, text: roomStatus }),
+        el('button', { className: 'ec-btn', style: { minHeight: '34px', fontSize: '11px' }, text: 'Change Key', onClick: changePlaytestKey }),
       ]),
-      el('div', { style: { display: 'flex', gap: '6px' } }, [
+      el('div', { style: { fontSize: '11px', color: '#e6b85c', fontWeight: '700' }, text: 'PLAYER NAME' }),
+      nameInput,
+      el('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '4px' } }, [
+        el('div', { style: { fontSize: '11px', color: '#e6b85c', fontWeight: '700' }, text: 'OPEN ROOMS' }),
+        el('button', { className: 'ec-btn', style: { minHeight: '32px', fontSize: '11px' }, text: 'Refresh', onClick: refreshRooms }),
+      ]),
+      listWrap,
+      el('div', { style: { fontSize: '11px', color: '#e6b85c', fontWeight: '700', marginTop: '6px' }, text: 'CREATE ROOM' }),
+      el('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' } }, [
+        ...capBtns,
+        ...modeBtns,
+        el('button', { className: 'ec-btn primary', style: { flex: '1', minWidth: '120px' }, text: `Create ${roomMaxPlayers}P Room`, onClick: createRoom }),
+      ]),
+      el('div', { style: { display: 'flex', gap: '6px', marginTop: '4px' } }, [
         roomInput,
-        el('button', { className: 'ec-btn', text: 'Join ID', onClick: async () => {
-          const rid = roomInput.value.trim().toUpperCase();
-          if (!/^[A-F0-9]{8}$/.test(rid)) { roomStatus = 'Enter an 8-hex-char Room ID.'; renderLobby(); return; }
-          seat = randomHex32();
-          const res = await postLobby({ action: 'join', id: rid, seat, controllerOnly: isControllerSuppressed() });
-          if (res.error) roomStatus = res.error;
-          else { roomId = rid; netRole = 'client'; initCore(2, res.slot || 2, stageIndex); roomStatus = `Joined ${rid} as P${res.slot || 2}.`; }
-          renderLobby();
-        } }),
+        el('button', { className: 'ec-btn', text: 'Join ID', onClick: () => joinRoomById(roomInput.value) }),
       ]),
     );
-    for (const r of openRooms) {
-      dom.lobbyBody.append(el('button', {
-        className: 'ec-btn',
-        text: `Join ${r.id} · ${r.players}/${r.capacity || 4} · ${r.mode === 'shared_screen' ? 'TV' : 'Direct'} · ${r.name}`,
-        onClick: async () => {
-          seat = randomHex32();
-          const res = await postLobby({ action: 'join', id: r.id, seat, controllerOnly: isControllerSuppressed() });
-          if (res.error) roomStatus = res.error;
-          else { roomId = r.id; netRole = 'client'; initCore(2, res.slot || 2, stageIndex); roomStatus = `Joined ${r.id} as P${res.slot || 2}.`; }
-          renderLobby();
-        },
-      }));
-    }
-    if (roomId) {
-      dom.lobbyBody.append(el('button', { className: 'ec-btn', text: `Leave ${roomId}`, onClick: async () => {
-        await postLobby({ action: 'leave', id: roomId, seat });
-        roomId = ''; seat = ''; netRole = 'solo'; initCore(1, 1, stageIndex); roomStatus = 'Left room.'; renderLobby();
-      } }));
-    }
   }
 
   function frame(now) {
@@ -1160,7 +2191,10 @@
     touchDetected = !!globalThis.matchMedia?.('(pointer: coarse)').matches || (navigator.maxTouchPoints || 0) > 0;
     touchParam = (params.get('touch') || '').toLowerCase();
     const r = (params.get('room') || '').toUpperCase();
-    if (/^[A-F0-9]{8}$/.test(r)) prefillRoom = r;
+    if (/^[A-F0-9]{8}$/.test(r)) {
+      prefillRoom = r;
+      pendingAutoJoinRoom = r;
+    }
     if (params.get('controller') === '1' || params.get('controller') === 'true') {
       playMode = 'shared_screen';
       sharedRole = 'controller';
@@ -1171,6 +2205,10 @@
     initCore(1, 1, 0);
     buildUI();
     screen = isControllerSuppressed() ? 'controller' : 'title';
+    if (pendingAutoJoinRoom) {
+      lobbyOpen = true;
+      renderLobby();
+    }
     renderUI();
 
     window.addEventListener('resize', () => { releaseAllTouch(); resizeCanvas(); });
