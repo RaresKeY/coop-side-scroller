@@ -136,6 +136,60 @@
   })();
 })();
 
+// Optional 4-player ec_v2 Wasm loader (ABI 0x20000, zero imports).
+// Gracefully resolves to null when ember_core_v2.wasm is absent so v1 still boots.
+(() => {
+  const scriptSrc = globalThis.document?.currentScript?.src;
+  const wasmV2URL = scriptSrc ? new URL('ember_core_v2.wasm', scriptSrc) : null;
+  globalThis.EmberCoreV2WebReady = (async () => {
+    if (!wasmV2URL) return null;
+    try {
+      const response = await fetch(wasmV2URL);
+      if (!response.ok) return null;
+      const {module, instance} = await WebAssembly.instantiate(await response.arrayBuffer(), {});
+      if (WebAssembly.Module.imports(module).length !== 0) {
+        console.warn('ember_core_v2.wasm rejected: unexpected imports');
+        return null;
+      }
+      const api = instance.exports;
+      if (typeof api.ec_v2_abi_version !== 'function' || api.ec_v2_abi_version() !== 0x20000) {
+        console.warn('ember_core_v2.wasm rejected: ABI mismatch');
+        return null;
+      }
+      const handles = new Set();
+      let calls = 0;
+      const isI32 = n => Number.isInteger(n) && n >= -2147483648 && n <= 2147483647;
+      globalThis.EmberCoreV2Web = Object.freeze({
+        create: (role = 1, localSlot = 1, stageIndex = 0) => {
+          const h = api.ec_v2_create(0x20000, role | 0, localSlot | 0, stageIndex | 0);
+          if (h) handles.add(h);
+          return h;
+        },
+        destroy: handle => {
+          if (!handles.has(handle)) return;
+          api.ec_v2_destroy(handle);
+          handles.delete(handle);
+        },
+        command: (handle, op, a = 0, b = 0) => {
+          if (!handles.has(handle) || ![op, a, b].every(isI32)) return -1;
+          calls++;
+          return api.ec_v2_command(handle, op, a, b);
+        },
+        query: (handle, kind, index = 0, field = 0) => {
+          if (!handles.has(handle) || ![kind, index, field].every(isI32)) return -1;
+          calls++;
+          return api.ec_v2_query(handle, kind, index, field);
+        },
+        diagnostics: () => ({calls, live: handles.size, abi: 0x20000}),
+      });
+      return globalThis.EmberCoreV2Web;
+    } catch (err) {
+      console.warn('ember_core_v2.wasm unavailable, continuing with v1:', err);
+      return null;
+    }
+  })();
+})();
+
 // Clipboard needs a trusted DOM click on some browsers; keep it in this adapter.
 globalThis.EmberClipboard = (() => {
   let cancel = null;
@@ -247,7 +301,6 @@ globalThis.EmberClipboard = (() => {
         field.setAttribute('aria-label', 'Your connection code');
         field.style.cssText = 'box-sizing:border-box;width:100%;height:100px;margin-bottom:16px;';
         copy.onclick = () => {
-          // Compatibility fallback runs synchronously in the trusted DOM click.
           let copied = false;
           try { field.select(); copied = document.execCommand('copy'); }
           catch { copied = false; }
@@ -270,15 +323,81 @@ globalThis.EmberClipboard = (() => {
         copy.focus();
       };
       timer = setTimeout(fallback, 5000);
-      // Once the fallback is visible, only its explicit actions may dismiss it.
       try { Promise.resolve(navigator.clipboard.writeText(text)).then(() => { if (!overlay) done(true); }, fallback); }
       catch { fallback(); }
     },
   });
 })();
 
+// Mobile capability, URL query (?room=&controller=&touch=), safe-area CSS insets,
+// visualViewport sizing, AudioContext unlock, and optional vibration feedback.
+(() => {
+  const safeRoom = raw => typeof raw === 'string' && /^[A-Fa-f0-9]{8}$/.test(raw) ? raw.toUpperCase() : '';
+  const readSafeArea = () => {
+    const out = {top: 0, right: 0, bottom: 0, left: 0};
+    try {
+      const style = globalThis.getComputedStyle?.(document.documentElement);
+      if (!style) return out;
+      for (const [k, cssVar] of [['top','--sat'],['right','--sar'],['bottom','--sab'],['left','--sal']]) {
+        const val = parseFloat(style.getPropertyValue(cssVar));
+        out[k] = Number.isFinite(val) && val > 0 ? Math.round(val) : 0;
+      }
+    } catch { /* Non-DOM environments return zero insets. */ }
+    return out;
+  };
+  let audioUnlocked = false;
+  const resumeAudio = () => {
+    if (audioUnlocked) return true;
+    try {
+      const Ctx = globalThis.AudioContext || globalThis.webkitAudioContext;
+      if (Ctx) {
+        const ctx = new Ctx();
+        if (ctx.state === 'suspended' && typeof ctx.resume === 'function') ctx.resume().catch(() => {});
+      }
+      audioUnlocked = true;
+    } catch { /* Ignore audio unlock errors on restricted browsers. */ }
+    return audioUnlocked;
+  };
+  if (typeof globalThis.addEventListener === 'function') {
+    const once = () => { resumeAudio(); globalThis.removeEventListener('pointerdown', once); globalThis.removeEventListener('touchstart', once); };
+    globalThis.addEventListener('pointerdown', once, {passive: true});
+    globalThis.addEventListener('touchstart', once, {passive: true});
+  }
+  globalThis.EmberMobile = Object.freeze({
+    query: () => {
+      const params = new URLSearchParams(globalThis.location?.search || '');
+      const coarse = !!globalThis.matchMedia?.('(pointer: coarse)').matches;
+      const maxTouch = Number(globalThis.navigator?.maxTouchPoints || 0);
+      const touchCap = coarse || maxTouch > 0 || (typeof globalThis.ontouchstart !== 'undefined');
+      const vv = globalThis.visualViewport;
+      const width = Math.round(vv?.width || globalThis.innerWidth || 0);
+      const height = Math.round(vv?.height || globalThis.innerHeight || 0);
+      const scale = Number.isFinite(vv?.scale) ? vv.scale : 1;
+      const touchParam = ['1','0','on','off','auto'].includes((params.get('touch') || '').toLowerCase())
+        ? params.get('touch').toLowerCase() : '';
+      return JSON.stringify({
+        room: safeRoom(params.get('room') || ''),
+        controller: params.get('controller') === '1' || params.get('controller') === 'true',
+        touchParam,
+        touch: touchCap,
+        coarsePointer: coarse,
+        maxTouchPoints: maxTouch,
+        safeArea: readSafeArea(),
+        viewport: {width, height, scale},
+        isMobile: coarse || (Math.min(width, height) > 0 && Math.min(width, height) <= 600),
+      });
+    },
+    vibrate: ms => {
+      const dur = Number.isFinite(ms) ? Math.min(200, Math.max(0, Math.round(ms))) : 0;
+      if (dur <= 0 || typeof globalThis.navigator?.vibrate !== 'function') return false;
+      try { return !!globalThis.navigator.vibrate(dur); } catch { return false; }
+    },
+    resumeAudio,
+  });
+})();
+
 // Read-only client-side observations for the player controller and finite checks.
-// No chat transmission, DOM markup, persistent storage or diagnostic upload here.
+// Supports 2-4 players. No chat transmission, DOM markup, persistent storage or diagnostic upload here.
 (() => {
   let state = Object.freeze({localSlot: 1, names: Object.freeze([]), messages: Object.freeze([]), composing: false, available: false});
   globalThis.EmberSocialObserver = Object.freeze({
@@ -286,11 +405,11 @@ globalThis.EmberClipboard = (() => {
       if (typeof json !== 'string' || json.length > 150000) return;
       try {
         const value = JSON.parse(json);
-        if (![1, 2].includes(value.localSlot) || !Array.isArray(value.names) || value.names.length !== 2 ||
+        if (![1, 2, 3, 4].includes(value.localSlot) || !Array.isArray(value.names) || value.names.length < 2 || value.names.length > 4 ||
             value.names.some(name => typeof name !== 'string' || name.length > 96) ||
             !Array.isArray(value.messages) || value.messages.length > 100 || typeof value.composing !== 'boolean' || typeof value.available !== 'boolean') return;
         for (const message of value.messages) {
-          if (![1, 2].includes(message.slot) || !Number.isSafeInteger(message.id) || message.id < 1 ||
+          if (![1, 2, 3, 4].includes(message.slot) || !Number.isSafeInteger(message.id) || message.id < 1 ||
               typeof message.name !== 'string' || message.name.length > 96 || typeof message.text !== 'string' || message.text.length > 800) return;
           Object.freeze(message);
         }
@@ -329,7 +448,6 @@ globalThis.EmberClipboard = (() => {
         if (event.key === 'Enter') { event.preventDefault(); finish('send', field.value); }
         if (event.key === 'Escape') { event.preventDefault(); finish('cancel', ''); }
       };
-      // Key releases may still clear keys held before the composer opened.
       document.body.append(field); place();
     },
     place(x, y, w, h, vw, vh) {

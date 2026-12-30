@@ -24,7 +24,8 @@ REQUIRED = {'index.html', 'index.js', 'index.pck', 'index.wasm', 'ember_core.was
             'ember_core_bridge.js', 'build-info.json', '.nojekyll', 'THIRD_PARTY_NOTICES.txt'}
 
 OPTIONAL = {'index.png', 'index.icon.png', 'index.apple-touch-icon.png',
-            'index.audio.worklet.js', 'index.audio.position.worklet.js'}
+            'index.audio.worklet.js', 'index.audio.position.worklet.js',
+            'ember_core_v2.wasm'}
 
 
 def git(*args, **kwargs):
