@@ -148,7 +148,6 @@ func _ready() -> void:
 
 	game_ui = GameUIScript.new()
 	game_ui.name = "GameUI"
-	game_ui.set_weapons(_weapons_list)
 	game_ui.solo_requested.connect(_on_solo_requested)
 	game_ui.stage_selected.connect(_on_stage_selected)
 	game_ui.hero_selected.connect(_on_hero_selected)
@@ -159,6 +158,7 @@ func _ready() -> void:
 	game_ui.chat_toggle_requested.connect(_on_chat_toggle_requested)
 	game_ui.ping_requested.connect(func(): _pending_ping = true)
 	ui_layer.add_child(game_ui)
+	game_ui.set_weapons(_weapons_list)
 
 	chat = PlayerChatScript.new()
 	chat.name = "PlayerChat"

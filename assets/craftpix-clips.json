@@ -1107,7 +1107,7 @@
   "stages": {
     "0": {
       "name": "Verdant Ruins",
-      "tile_size": 32,
+      "tile_size": 64,
       "tiles": {
         "top": "res://assets/private/stages/stage_0/tile_top.png",
         "fill": "res://assets/private/stages/stage_0/tile_fill.png",

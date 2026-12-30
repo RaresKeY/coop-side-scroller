@@ -269,4 +269,9 @@ func close():
 
 func _notification(what):
 	if what == NOTIFICATION_PREDELETE:
-		close()
+		if web != null and web_handle != 0:
+			web.destroy(web_handle)
+		web_handle = 0
+		web = null
+		native = null
+		valid = false

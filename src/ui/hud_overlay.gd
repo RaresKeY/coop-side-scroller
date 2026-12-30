@@ -255,6 +255,7 @@ func _build_ui() -> void:
 	var w_mid := VBoxContainer.new()
 	w_mid.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	w_mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	w_mid.custom_minimum_size.x = 132
 	w_mid.add_theme_constant_override("separation", 2)
 	w_row.add_child(w_mid)
 
@@ -442,7 +443,7 @@ func apply_responsive_layout(vp: Vector2) -> void:
 		else:
 			_stage_panel.position = Vector2(floorf((v.x - _stage_panel.size.x) * 0.5), st + 56.0)
 
-	var wb_w := clampf(v.x - sl - sr - 16.0 if is_portrait else 310.0, 236.0, 340.0)
+	var wb_w := clampf(v.x - sl - sr - 16.0 if is_portrait else 380.0, 290.0, 410.0)
 	_weapon_bar.size = Vector2(wb_w, 0.0)
 	_weapon_bar.reset_size()
 	var bottom_lift := (198.0 if is_portrait else 12.0) if _touch_layout else 10.0

@@ -421,14 +421,14 @@ def main():
         record_packed(srcs, dest, "pack_strip")
         return f"res://assets/private/stages/stage_{stage_id}/{rel_dest}", info["count"]
 
-    # Stage 0: Verdant Ruins
+    # Stage 0: Verdant Ruins (use painted mountain ground/bridge tiles instead of the "32" prototype grid)
     stages_meta["0"] = {
         "name": "Verdant Ruins",
-        "tile_size": 32,
+        "tile_size": 64,
         "tiles": {
-            "top": stage_copy(0, "tile_top.png", verdant_pack / "1 Tiles/Tile_02.png"),
-            "fill": stage_copy(0, "tile_fill.png", verdant_pack / "1 Tiles/Tile_12.png"),
-            "plat": stage_copy(0, "tile_plat.png", verdant_pack / "1 Tiles/Tile_05.png"),
+            "top": stage_copy(0, "tile_top.png", mountain_root / "Tiles_ground/ground_tile02.png"),
+            "fill": stage_copy(0, "tile_fill.png", mountain_root / "Tiles_ground/ground_tile14.png"),
+            "plat": stage_copy(0, "tile_plat.png", mountain_root / "Objects/bridge1.png"),
         },
         "bg": [
             stage_copy(0, "bg_sky.png", mountain_root / "Background/pale/sky.png"),

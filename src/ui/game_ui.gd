@@ -63,6 +63,8 @@ var _prefill_room := ""
 # Title / Play screen widgets
 var _title_layer: Control
 var _title_card: PanelContainer
+var _title_col: VBoxContainer
+var _hero_grid: GridContainer
 var _mode_badge: Label
 var _hero_buttons: Array = []
 var _stage_buttons: Array = []
@@ -151,10 +153,11 @@ func _build_title_screen() -> void:
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_title_card.add_child(scroll)
 
-	var col := VBoxContainer.new()
-	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	col.add_theme_constant_override("separation", 10)
-	scroll.add_child(col)
+	_title_col = VBoxContainer.new()
+	_title_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_title_col.add_theme_constant_override("separation", 8)
+	scroll.add_child(_title_col)
+	var col := _title_col
 
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 8)
@@ -187,19 +190,20 @@ func _build_title_screen() -> void:
 	h_lbl.add_theme_color_override("font_color", GOLD)
 	col.add_child(h_lbl)
 
-	var hero_grid := GridContainer.new()
-	hero_grid.columns = 4
-	hero_grid.add_theme_constant_override("h_separation", 6)
-	hero_grid.add_theme_constant_override("v_separation", 6)
-	col.add_child(hero_grid)
+	_hero_grid = GridContainer.new()
+	_hero_grid.columns = 4
+	_hero_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_hero_grid.add_theme_constant_override("h_separation", 6)
+	_hero_grid.add_theme_constant_override("v_separation", 6)
+	col.add_child(_hero_grid)
 	for h in HEROES:
 		var hid := int(h["id"])
 		var hb := Button.new()
 		hb.text = "%s\n%s" % [str(h["name"]), str(h["role"])]
 		hb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		hb.custom_minimum_size = Vector2(0, 50)
+		hb.custom_minimum_size = Vector2(0, 48)
 		hb.pressed.connect(func(): select_hero(hid))
-		hero_grid.add_child(hb)
+		_hero_grid.add_child(hb)
 		_hero_buttons.append(hb)
 
 	# Stage Picker
@@ -538,13 +542,29 @@ func get_touch_controls() -> Control:
 
 
 func _on_resized() -> void:
-	var v := size
+	var root_vp := get_viewport()
+	var v: Vector2 = root_vp.get_visible_rect().size if root_vp != null else size
 	if v.x <= 1.0 or v.y <= 1.0:
-		var root_vp := get_viewport()
-		v = root_vp.get_visible_rect().size if root_vp != null else Vector2(960, 540)
+		v = Vector2(960, 540)
+	var is_narrow := v.x < 500.0
+	var is_short := v.y <= 420.0
+	if _hero_grid != null:
+		_hero_grid.columns = 2 if is_narrow else 4
+	if _title_col != null:
+		_title_col.add_theme_constant_override("separation", 5 if is_short else 8)
+	for hb in _hero_buttons:
+		hb.custom_minimum_size.y = 42.0 if is_short else 48.0
+	for sb in _stage_buttons:
+		sb.custom_minimum_size.y = 38.0 if is_short else 44.0
+	if _play_cta_btn != null:
+		_play_cta_btn.custom_minimum_size.y = 42.0 if is_short else 48.0
+	if _rooms_cta_btn != null:
+		_rooms_cta_btn.custom_minimum_size.y = 42.0 if is_short else 48.0
 	if _title_card != null:
-		var w := clampf(v.x - float(_safe_area["left"]) - float(_safe_area["right"]) - 24.0, 260.0, 560.0)
-		var h := clampf(v.y - float(_safe_area["top"]) - float(_safe_area["bottom"]) - 24.0, 260.0, 440.0)
+		var avail_w := maxf(240.0, v.x - float(_safe_area["left"]) - float(_safe_area["right"]) - 20.0)
+		var avail_h := maxf(240.0, v.y - float(_safe_area["top"]) - float(_safe_area["bottom"]) - 16.0)
+		var w := minf(avail_w, 560.0)
+		var h := minf(avail_h, 460.0 if is_narrow else 400.0)
 		_title_card.size = Vector2(w, h)
 		_title_card.position = Vector2(floorf((v.x - w) * 0.5), floorf((v.y - h) * 0.5))
 	if hud_overlay != null:

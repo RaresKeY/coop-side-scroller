@@ -165,6 +165,7 @@ func _build_ui() -> void:
 
 	var w_col := VBoxContainer.new()
 	w_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	w_col.custom_minimum_size.x = 126
 	w_col.add_theme_constant_override("separation", 3)
 	w_row.add_child(w_col)
 
@@ -196,14 +197,14 @@ func _build_ui() -> void:
 
 	var arsenal_btn := Button.new()
 	arsenal_btn.text = "Arsenal"
-	arsenal_btn.custom_minimum_size = Vector2(74, 44)
+	arsenal_btn.custom_minimum_size = Vector2(64, 44)
 	_style_btn(arsenal_btn, true)
 	arsenal_btn.pressed.connect(func(): arsenal_requested.emit())
 	w_row.add_child(arsenal_btn)
 
 	var ping_btn := Button.new()
 	ping_btn.text = "Ping"
-	ping_btn.custom_minimum_size = Vector2(54, 44)
+	ping_btn.custom_minimum_size = Vector2(46, 44)
 	_style_btn(ping_btn, false)
 	ping_btn.pressed.connect(func(): ping_requested.emit())
 	w_row.add_child(ping_btn)
@@ -316,7 +317,7 @@ func apply_responsive_layout(vp: Vector2) -> void:
 	_top_bar.position = Vector2(sl + 8.0, st + 8.0)
 	_top_bar.size = Vector2(maxf(240.0, v.x - sl - sr - 16.0), 62.0)
 
-	var wb_w := clampf(v.x - sl - sr - 16.0, 250.0, 396.0)
+	var wb_w := clampf(v.x - sl - sr - 16.0, 296.0, 412.0)
 	_weapon_bar.size = Vector2(wb_w, 0.0)
 	_weapon_bar.reset_size()
 	if is_portrait:

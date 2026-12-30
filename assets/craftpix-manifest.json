@@ -1760,21 +1760,21 @@
       "op": "pack_strip"
     },
     {
-      "source": "collections/Prototype Characters/assets/craftpix-net-141897-free-prototype-2d-platformer-32x32-pixel-tileset/1 Tiles/Tile_02.png",
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/mountain-platformer-pixel-art-tileset/PNG/Tiles_ground/ground_tile02.png",
       "target": "assets/private/stages/stage_0/tile_top.png",
-      "sha256": "b9a66380a12e8184069ed1ebc5427fd52e4d1e710aebf53980534c5abe2880e3",
+      "sha256": "6dad6a9b5def65fb8453970bdcc060b9a7fe8ec6a2495e974349c44429f9aa1e",
       "op": "copy"
     },
     {
-      "source": "collections/Prototype Characters/assets/craftpix-net-141897-free-prototype-2d-platformer-32x32-pixel-tileset/1 Tiles/Tile_12.png",
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/mountain-platformer-pixel-art-tileset/PNG/Tiles_ground/ground_tile14.png",
       "target": "assets/private/stages/stage_0/tile_fill.png",
-      "sha256": "a26c397d32e2654055e767fa1943e3f06b7e4508195ea870a866a9936cf9a35f",
+      "sha256": "37039b838800fd671b5a1d027a8b219ce78280f5a9b83d873c557d48bec7d418",
       "op": "copy"
     },
     {
-      "source": "collections/Prototype Characters/assets/craftpix-net-141897-free-prototype-2d-platformer-32x32-pixel-tileset/1 Tiles/Tile_05.png",
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/mountain-platformer-pixel-art-tileset/PNG/Objects/bridge1.png",
       "target": "assets/private/stages/stage_0/tile_plat.png",
-      "sha256": "ed9489b1a896e71826a3e59343c54d8f26f80f754d374c7f8ac56da6731e5943",
+      "sha256": "ec46a8b2918e295e6ef7d7a94b1fb66add8b02e0b2b79bbb1a53df2995fd90e3",
       "op": "copy"
     },
     {
