@@ -14,8 +14,45 @@ html = (site / 'index.html').read_text()
 
 replacements = [
     ('<script src="index.js"></script>', '<script src="ember_core_bridge.js"></script>\n\t\t<script src="index.js"></script>'),
+    (
+        '\tif (missing.length !== 0) {',
+        """\tfunction hasWebGL2() {
+\t\ttry {
+\t\t\tconst test = document.createElement('canvas');
+\t\t\tconst gl = test.getContext('webgl2');
+\t\t\tif (!gl) return false;
+\t\t\tgl.getExtension('WEBGL_lose_context')?.loseContext();
+\t\t\treturn true;
+\t\t} catch { return false; }
+\t}
+\tfunction loadClassicScript(src) {
+\t\treturn new Promise((resolve, reject) => {
+\t\t\tconst s = document.createElement('script');
+\t\t\ts.src = src;
+\t\t\ts.onload = resolve;
+\t\t\ts.onerror = () => reject(new Error('Failed to load ' + src));
+\t\t\tdocument.head.appendChild(s);
+\t\t});
+\t}
+\tfunction launch2DFallback(reason) {
+\t\tsetStatusMode('progress');
+\t\treturn Promise.resolve(globalThis.EmberCoreV2WebReady).then((core) => {
+\t\t\tif (!core) throw new Error('Portable core v2 unavailable for 2D fallback.');
+\t\t\treturn globalThis.EmberCanvas2DFallback ? null : loadClassicScript('ember_canvas2d_fallback.js');
+\t\t}).then(() => {
+\t\t\tsetStatusMode('hidden');
+\t\t\tglobalThis.EmberCanvas2DFallback.start({ reason, canvas: document.getElementById('canvas') });
+\t\t}).catch(displayFailureNotice);
+\t}
+\tconst qs = new URLSearchParams(globalThis.location?.search || '');
+\tconst force2D = qs.get('fallback') === '2d' || qs.get('webgl') === '0';
+\tconst onlyWebGLMissing = missing.length > 0 && missing.every((f) => /webgl/i.test(f));
+\tif (force2D || onlyWebGLMissing || (!missing.length && !hasWebGL2())) {
+\t\tlaunch2DFallback(force2D ? 'forced_2d' : 'no_webgl2');
+\t} else if (missing.length !== 0) {"""
+    ),
     ('engine.startGame({', 'Promise.all([globalThis.EmberCoreWebReady, globalThis.EmberCoreV2WebReady]).then(() => engine.startGame({'),
-    ("\t\t}).then(() => {\n\t\t\tsetStatusMode('hidden');", "\t\t})).then(() => {\n\t\t\tsetStatusMode('hidden');"),
+    ("\t\t}).then(() => {\n\t\t\tsetStatusMode('hidden');\n\t\t}, displayFailureNotice);", "\t\t})).then(() => {\n\t\t\tsetStatusMode('hidden');\n\t\t}, (err) => {\n\t\t\tif (/webgl|context|shader|graphics/i.test(String(err))) {\n\t\t\t\tconsole.warn('WebGL2 start failed, degrading to 2D fallback:', err);\n\t\t\t\tlaunch2DFallback('runtime_fallback');\n\t\t\t} else {\n\t\t\t\tdisplayFailureNotice(err);\n\t\t\t}\n\t\t});"),
 ]
 for old, new in replacements:
     if html.count(old) != 1:
@@ -52,10 +89,12 @@ if '</head>' in html and 'id="ember-mobile-style"' not in html:
 
 (site / 'index.html').write_text(html)
 shutil.copyfile(ROOT / 'adapters/web/ember_core_bridge.js', site / 'ember_core_bridge.js')
+shutil.copyfile(ROOT / 'adapters/web/ember_canvas2d_fallback.js', site / 'ember_canvas2d_fallback.js')
 shutil.copyfile(ROOT / 'build/wasm/ember_core.wasm', site / 'ember_core.wasm')
 
 hashed_files = [
-    'index.pck', 'index.js', 'index.wasm', 'ember_core_bridge.js', 'ember_core.wasm',
+    'index.pck', 'index.js', 'index.wasm', 'ember_core_bridge.js',
+    'ember_canvas2d_fallback.js', 'ember_core.wasm',
     'index.audio.worklet.js', 'index.audio.position.worklet.js',
 ]
 v2_wasm = ROOT / 'build/wasm/ember_core_v2.wasm'
