@@ -176,7 +176,7 @@ func apply_sync_response(resp: Dictionary) -> Dictionary:
 			seen_slots[slot] = true
 			var idx := slot - 1
 			var was_conn := bool(seats[idx]["connected"])
-			var now_conn := bool(entry.get("connected", false)) or bool(entry.get("ready", false))
+			var now_conn := bool(entry.get("occupied", false)) or bool(entry.get("connected", false)) or bool(entry.get("ready", false))
 			seats[idx]["connected"] = now_conn
 			seats[idx]["ready"] = bool(entry.get("ready", false))
 			seats[idx]["controller_only"] = bool(entry.get("controllerOnly", false))
@@ -381,12 +381,133 @@ func request_tls_retry() -> void:
 
 
 func _process(_delta: float) -> void:
+	_poll_webrtc()
 	if not active or busy or Time.get_ticks_msec() < next_poll_ms:
 		return
 	if room_id.is_empty():
 		refresh_rooms()
 	else:
 		_sync_step()
+
+
+func _poll_webrtc() -> void:
+	if multiplayer_peer == null:
+		return
+	multiplayer_peer.poll()
+	while multiplayer_peer.get_available_packet_count() > 0:
+		var sender := int(multiplayer_peer.get_packet_peer())
+		var pkt: PackedByteArray = multiplayer_peer.get_packet()
+		if pkt.size() < 2:
+			continue
+		var tag := int(pkt[0])
+		var body := pkt.slice(1)
+		if tag == 1:
+			gameplay_packet.emit(sender, body)
+		elif tag == 2:
+			var parsed = JSON.parse_string(body.get_string_from_utf8())
+			if parsed is Dictionary:
+				chat_packet.emit(sender, parsed)
+
+
+func _connect_multiplayer_signals() -> void:
+	if multiplayer_peer == null:
+		return
+	if not multiplayer_peer.peer_connected.is_connected(_on_rtc_peer_connected):
+		multiplayer_peer.peer_connected.connect(_on_rtc_peer_connected)
+	if not multiplayer_peer.peer_disconnected.is_connected(_on_rtc_peer_disconnected):
+		multiplayer_peer.peer_disconnected.connect(_on_rtc_peer_disconnected)
+
+
+func _on_rtc_peer_connected(peer_id: int) -> void:
+	if role == "host" and host_peers.has(peer_id):
+		host_peers[peer_id]["connected"] = true
+		if peer_id >= 2 and peer_id <= MAX_PLAYERS:
+			seats[peer_id - 1]["connected"] = true
+			seats[peer_id - 1]["ready"] = true
+			peer_connected.emit(peer_id, bool(host_peers[peer_id].get("controller_only", false)))
+		next_poll_ms = 0
+		_emit_status("Player P%d connected!" % peer_id)
+	elif role == "client" and peer_id == 1:
+		guest_connected = true
+		seats[0]["connected"] = true
+		seats[0]["ready"] = true
+		peer_connected.emit(1, false)
+		next_poll_ms = 0
+		_emit_status("Connected to host as P%d!" % local_slot)
+
+
+func _on_rtc_peer_disconnected(peer_id: int) -> void:
+	if role == "host":
+		if host_peers.has(peer_id):
+			host_peers[peer_id]["connected"] = false
+		if peer_id >= 2 and peer_id <= MAX_PLAYERS:
+			seats[peer_id - 1]["connected"] = false
+			seats[peer_id - 1]["ready"] = false
+			_teardown_host_peer(peer_id)
+			peer_disconnected.emit(peer_id)
+	elif role == "client" and peer_id == 1:
+		guest_connected = false
+		seats[0]["connected"] = false
+		seats[0]["ready"] = false
+		peer_disconnected.emit(1)
+
+
+func social_peers() -> PackedInt32Array:
+	var out := PackedInt32Array()
+	if multiplayer_peer == null:
+		return out
+	if role == "host":
+		for slot in host_peers:
+			if bool(host_peers[slot].get("connected", false)):
+				out.append(int(slot))
+	elif role == "client" and guest_connected:
+		out.append(1)
+	return out
+
+
+func send_gameplay(target_slot: int, bytes: PackedByteArray) -> bool:
+	if multiplayer_peer == null or bytes.is_empty():
+		return false
+	if role == "client":
+		if not guest_connected:
+			return false
+		target_slot = 1
+	elif role == "host":
+		if target_slot > 0 and (not host_peers.has(target_slot) or not bool(host_peers[target_slot].get("connected", false))):
+			return false
+		if target_slot <= 0:
+			var sent := false
+			for slot in host_peers:
+				if bool(host_peers[slot].get("connected", false)):
+					if send_gameplay(int(slot), bytes):
+						sent = true
+			return sent
+	else:
+		return false
+	var framed := PackedByteArray()
+	framed.resize(bytes.size() + 1)
+	framed[0] = 1
+	for i in bytes.size():
+		framed[i + 1] = bytes[i]
+	multiplayer_peer.transfer_mode = MultiplayerPeer.TRANSFER_MODE_UNRELIABLE
+	multiplayer_peer.set_target_peer(target_slot)
+	return multiplayer_peer.put_packet(framed) == OK
+
+
+func send_chat(target_slot: int, packet: Dictionary) -> bool:
+	if multiplayer_peer == null:
+		return false
+	var raw := JSON.stringify(packet).to_utf8_buffer()
+	if raw.is_empty() or raw.size() > 16384:
+		return false
+	var framed := PackedByteArray()
+	framed.resize(raw.size() + 1)
+	framed[0] = 2
+	for i in raw.size():
+		framed[i + 1] = raw[i]
+	multiplayer_peer.transfer_mode = MultiplayerPeer.TRANSFER_MODE_RELIABLE
+	multiplayer_peer.set_target_peer(target_slot)
+	return multiplayer_peer.put_packet(framed) == OK
 
 
 func _sync_step() -> void:
@@ -495,6 +616,7 @@ func _ensure_host_multiplayer_peer() -> void:
 		return
 	multiplayer_peer = WebRTCMultiplayerPeer.new()
 	multiplayer_peer.create_server()
+	_connect_multiplayer_signals()
 
 
 func _fetch_ice_servers(attempt: int) -> Array:
@@ -613,6 +735,7 @@ func _start_guest_answer(offer: Dictionary) -> void:
 	)
 	multiplayer_peer = WebRTCMultiplayerPeer.new()
 	multiplayer_peer.create_client(local_slot)
+	_connect_multiplayer_signals()
 	multiplayer_peer.add_peer(guest_rtc, 1)
 	_apply_remote_signal(guest_rtc, offer)
 

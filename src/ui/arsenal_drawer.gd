@@ -185,8 +185,9 @@ func set_weapons(list: Array) -> void:
 		if not item is Dictionary:
 			continue
 		var id := int(item.get("id", _weapons.size()))
-		var cat := str(item.get("category", "misc"))
-		var cat_name := str(item.get("category_name", cat.capitalize()))
+		var raw_cat = item.get("category", "misc")
+		var cat_name := str(item.get("category_name", str(raw_cat).capitalize()))
+		var cat := cat_name.to_lower().replace(" ", "_") if (raw_cat is int or raw_cat is float) else str(raw_cat)
 		var raw_colors = item.get("colors", [])
 		var colors: Array = []
 		if raw_colors is Array:

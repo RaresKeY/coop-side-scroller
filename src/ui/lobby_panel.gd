@@ -489,7 +489,7 @@ func _rebuild_rooms(rooms: Array) -> void:
 		var rid := str(item.get("id", ""))
 		var rname := str(item.get("name", "Room"))
 		var count := int(item.get("players", 1))
-		var mp := int(item.get("maxPlayers", 4))
+		var mp := int(item.get("capacity", item.get("maxPlayers", 4)))
 		var rmode := str(item.get("mode", "direct"))
 		var btn := Button.new()
 		var tag := "TV" if rmode == "shared_screen" else "Direct"

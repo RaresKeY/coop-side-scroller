@@ -1,919 +1,649 @@
 extends Node2D
+## Thin Godot 4.7 presentation & transport adapter for the portable C++ ec_v2_* core.
+## Supports up to 4 players, 4 CraftPix stages, 5 enemy archetypes + bosses,
+## 60 Projectile Workshop weapons, Direct-on-Device default UI and optional
+## Shared-Screen Host (QR banner) / Phone-Controller (world render suppressed) modes.
 
-var port := 27840
-const CharacterView = preload("res://src/character_view.gd")
-const PortableCore = preload("res://adapters/godot/portable_core.gd")
+const PortableCoreV2 := preload("res://adapters/godot/portable_core_v2.gd")
+const WorldRendererScript := preload("res://src/world_renderer.gd")
+const CharacterView := preload("res://src/character_view.gd")
+const EnemyViewScript := preload("res://src/enemy_view.gd")
+const WeaponCatalogScript := preload("res://src/weapons/weapon_catalog.gd")
+const WeaponVfxScript := preload("res://src/weapons/weapon_vfx_manager.gd")
+const GameUIScript := preload("res://src/ui/game_ui.gd")
+const NetworkSessionScript := preload("res://src/network_session.gd")
+const PlayerChatScript := preload("res://src/player_chat.gd")
+const Diagnostics := preload("res://src/diagnostics.gd")
+
+const STAGE_NAMES := ["Verdant Ruins", "Mountain Pass", "Catacomb Depths", "Ember Citadel"]
+const BOSS_NAMES := ["Verdant Warden", "Iron Peak Colossus", "Crypt Sovereign", "Ember Archon"]
+const FSM_TO_CLIP := [0, 1, 1, 2, 3, 4, 5, 6]
+
+const FLAG_JUMP := 1 << 0
+const FLAG_MELEE := 1 << 1
+const FLAG_FIRE := 1 << 2
+const FLAG_PREV_WEAPON := 1 << 3
+const FLAG_NEXT_WEAPON := 1 << 4
+const FLAG_PING := 1 << 5
+
+const EV_ENEMY_KILL := 7
+const EV_STAGGER := 8
+const EV_CHECKPOINT := 11
+const EV_STAGE_CHANGE := 12
+const EV_PLAYER_HURT := 15
+
+# Simulation + presentation state
 var core
-const RelayCredentials = preload("res://src/relay_credentials.gd")
-const ConnectionCodes = preload("res://src/connection_codes.gd")
-const LabKeys = preload("res://src/lab_keys.gd")
-const SnapshotInterpolator = preload("res://src/snapshot_interpolator.gd")
-var snapshot_interpolator = SnapshotInterpolator.new()
-var lab_role := ""
-var lab_socket: PacketPeerUDP
-var bus_port := 0
-var control_port := 0
-var control_input: Array = [0.0,false,false]
-var last_control := 0
-var delay_ms := 0
-var outbox: Array = []
-var rx := 0
-var tx := 0
-var snapshot_seq := 0
-var last_snapshot_seq := 0
-var last_snapshot_ms := 0
-var snapshot_gaps := 0
-var rtt := -1
-var debug_label: Label
-var ground_tile: Texture2D
-var players: Dictionary = {}
-var status: Label
-var address: LineEdit
-var mode := "solo"
-var tick := 0
-var elapsed := 0.0
-var connected_at := 0.0
-var enemy_hp := 12
-var enemy_flash := 0.0
-var enemy_x := 720.0
-var sprites: Dictionary = {}
-var local_marker: Polygon2D
-var player_name := "Adventurer"
-var native_name: LineEdit
-var chat
-var sheet = preload("res://assets/knight.png")
-var animations: SpriteFrames
-var rtc: WebRTCPeerConnection
-var local_signal: Dictionary = {}
-var signal_finished := false
-var rtc_started_ms := 0
-var rtc_connect_ms := 0
-var rtc_disconnected_ms := 0
-var relay_access: LineEdit
-var connection_route: OptionButton
-var connection_generation := 0
-var rtc_issuing := false
-var rtc_route_mode := 2
-var signal_out: TextEdit
-var signal_in: TextEdit
-var signal_panel: VBoxContainer
-var pairing_role := ""
-var pairing_hint: Label
-var pairing_copy: Button
-var pairing_paste: Button
-var pairing_retry: Button
-var text_entry_callback
-var clipboard_callback
-var clipboard_copy_callback
-var clipboard_copy_pending := false
-var setup_menu: PanelContainer
-var requested_address := "127.0.0.1"
-var capture_at := -1.0
-var test_mode := ""
-var lobby
-var diagnostics
+var world_root: Node2D
+var world_renderer: Node2D
+var actors_layer: Node2D
+var weapon_vfx: Node2D
 var camera: Camera2D
-var test_partner_seen := false
+var ui_layer: CanvasLayer
+var game_ui: Control
+var edge_warnings: Control
+var network_session: Node
+var chat: Node
+var diagnostics
 
-func _ready():
- Engine.physics_ticks_per_second = 60
- core = PortableCore.new()
- if not core.valid:
-  push_error("Portable C++ core unavailable. Run python3 tools/build_core.py (native) or use the prepared Web build.")
-  get_tree().quit(1)
-  return
- core.outgoing_message.connect(func(bytes):
-  if mode != "solo": queue_packet("gameplay",[bytes])
- )
- core.core_event.connect(func(type,_slot,_value,_fixed_tick):
-  if type == 4: enemy_flash = 0.15
- )
- for arg in OS.get_cmdline_user_args():
-  if arg.begins_with("--lab-role="): lab_role = arg.get_slice("=",1)
-  if arg.begins_with("--control-port="): control_port = int(arg.get_slice("=",1))
-  if arg.begins_with("--bus-port="): bus_port = int(arg.get_slice("=",1))
-  if arg.begins_with("--address="): requested_address = arg.get_slice("=",1)
-  if arg.begins_with("--port="): port = int(arg.get_slice("=",1))
-  if arg.begins_with("--player-name="): player_name = arg.get_slice("=",1).left(24)
- if ResourceLoader.exists("res://assets/private/tiles/Tile_02.png"):
-  ground_tile = load("res://assets/private/tiles/Tile_02.png")
- camera = Camera2D.new()
- camera.position = Vector2(480,270)
- add_child(camera)
- local_marker = Polygon2D.new()
- local_marker.polygon = PackedVector2Array([Vector2(-5,-7),Vector2(5,-7),Vector2.ZERO])
- local_marker.color = Color("f5d76c")
- local_marker.z_index = 10
- local_marker.hide()
- add_child(local_marker)
- build_animations()
- var canvas = CanvasLayer.new()
- add_child(canvas)
- var panel = VBoxContainer.new()
- panel.position = Vector2(16,12)
- canvas.add_child(panel)
- var title = Label.new()
- title.text = "Ember Bridge" if lab_role == "" else "P1 / HOST" if lab_role == "host" else "P2 / GUEST"
- title.add_theme_font_size_override("font_size",18)
- panel.add_child(title)
- var menu_button = Button.new()
- menu_button.text = "Menu"
- menu_button.pressed.connect(toggle_menu)
- menu_button.custom_minimum_size = Vector2(88,30)
- panel.add_child(menu_button)
- status = Label.new()
- panel.add_child(status)
- var help = Label.new()
- help.text = "A/D move · W jump · F attack"
- panel.add_child(help)
- setup_menu = PanelContainer.new()
- setup_menu.position = Vector2(16,125)
- setup_menu.custom_minimum_size = Vector2(380,160)
- canvas.add_child(setup_menu)
- var options = VBoxContainer.new()
- options.add_theme_constant_override("separation",8)
- setup_menu.add_child(options)
- var heading = Label.new()
- heading.text = "Play"
- options.add_child(heading)
- var manual_options: VBoxContainer
- var items = [["Play solo",solo]] if OS.has_feature("web") else [["Play solo",solo],["Host game",host],["Join game",join_game]]
- for item in items:
-  var b = Button.new()
-  b.text = item[0]
-  b.pressed.connect(item[1])
-  style_button(b)
-  options.add_child(b)
- address = LineEdit.new()
- address.text = requested_address
- address.placeholder_text = "Host address"
- options.add_child(address)
- address.visible = not OS.has_feature("web")
- native_name = LineEdit.new()
- native_name.text = player_name
- native_name.placeholder_text = "Your player name"
- native_name.max_length = 24
- native_name.visible = not OS.has_feature("web")
- options.add_child(native_name)
- if OS.has_feature("web"):
-  var rooms_button = Button.new()
-  rooms_button.text = "Private rooms"
-  style_button(rooms_button)
-  rooms_button.pressed.connect(func(): lobby.open())
-  options.add_child(rooms_button)
- var hint = Label.new()
- hint.text = "Enter your playtest key once, then open Private rooms." if OS.has_feature("web") else "Host creates a session. Join connects to your partner."
- hint.add_theme_font_size_override("font_size",13)
- options.add_child(hint)
- var relay_setup = VBoxContainer.new()
- relay_setup.visible = OS.has_feature("web")
- options.add_child(relay_setup)
- relay_access = LineEdit.new()
- relay_access.placeholder_text = "Private playtest access code"
- relay_access.secret = true
- relay_setup.add_child(relay_access)
- bind_browser_entry(relay_access,"Private playtest access code",128,true)
- connection_route = OptionButton.new()
- for route_title in ["Direct + relay fallback","Relay only (test)","Direct only (no relay)","Compatibility (TLS 443)"]: connection_route.add_item(route_title)
- relay_setup.add_child(connection_route)
- if OS.has_feature("web"):
-  var advanced = CheckButton.new()
-  advanced.text = "Manual connection (advanced)"
-  relay_setup.add_child(advanced)
-  manual_options = VBoxContainer.new()
-  relay_setup.add_child(manual_options)
-  manual_options.hide()
-  advanced.toggled.connect(func(enabled): manual_options.visible = enabled)
-  for item in [["Host game",host],["Join game",join_game]]:
-   var button = Button.new()
-   button.text = item[0]
-   button.pressed.connect(item[1])
-   manual_options.add_child(button)
- if lab_role != "":
-  menu_button.hide()
-  help.text = "A/D move · W jump · F attack" if lab_role == "host" else "Left/Right move · Up jump · L attack"
- if lab_role != "" or OS.has_feature("web"):
-  debug_label = Label.new()
-  var debug_panel = PanelContainer.new()
-  debug_panel.position = Vector2(12,466)
-  var debug_style = StyleBoxFlat.new()
-  debug_style.bg_color = Color("101820")
-  debug_style.content_margin_left = 8
-  debug_style.content_margin_right = 8
-  debug_style.content_margin_top = 4
-  debug_style.content_margin_bottom = 4
-  debug_panel.add_theme_stylebox_override("panel",debug_style)
-  canvas.add_child(debug_panel)
-  debug_label.add_theme_font_size_override("font_size",14)
-  debug_panel.add_child(debug_label)
- signal_panel = VBoxContainer.new()
- signal_panel.position = Vector2(16,125)
- signal_panel.visible = false
- canvas.add_child(signal_panel)
- pairing_hint = Label.new()
- pairing_hint.custom_minimum_size = Vector2(700,0)
- pairing_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
- signal_panel.add_child(pairing_hint)
- var actions = HBoxContainer.new()
- signal_panel.add_child(actions)
- pairing_copy = Button.new()
- pairing_copy.pressed.connect(copy_signal)
- actions.add_child(pairing_copy)
- pairing_paste = Button.new()
- pairing_paste.pressed.connect(paste_signal)
- actions.add_child(pairing_paste)
- pairing_retry = Button.new()
- pairing_retry.text = "Start again"
- pairing_retry.pressed.connect(func():
-  if pairing_role == "host": host()
-  else: join_game()
- )
- actions.add_child(pairing_retry)
- for button in [pairing_copy,pairing_paste,pairing_retry]: button.custom_minimum_size.y = 40
- signal_out = TextEdit.new()
- signal_out.custom_minimum_size = Vector2(700,66)
- signal_out.editable = false
- signal_out.placeholder_text = "Your code appears here after ICE gathering; select and copy."
- signal_panel.add_child(signal_out)
- signal_in = TextEdit.new()
- signal_in.custom_minimum_size = Vector2(700,66)
- signal_in.placeholder_text = "Paste partner’s code here"
- signal_panel.add_child(signal_in)
- # Raw codes remain available to native tests, but browser pairing uses a normal
- # DOM text field so nested remote desktops need no Clipboard API permission.
- signal_out.visible = false
- signal_in.visible = false
- diagnostics = preload("res://src/diagnostics.gd").new()
- diagnostics.game = self
- add_child(diagnostics)
- var diagnostic_copy = Button.new()
- diagnostic_copy.text = "Copy connection diagnostics"
- diagnostics.copy_button = diagnostic_copy
- diagnostic_copy.pressed.connect(diagnostics.copy_report)
- options.add_child(diagnostic_copy)
- lobby = preload("res://src/private_lobby.gd").new()
- add_child(lobby)
- lobby.setup(self,canvas)
- chat = preload("res://src/player_chat.gd").new()
- add_child(chat)
- chat.setup(self,canvas)
- chat.outgoing.connect(func(peer, packet):
-  if peer in multiplayer.get_peers(): social_packet.rpc_id(peer,packet)
- )
- solo()
- setup_menu.visible = lab_role == ""
- if lab_role != "":
-  lab_socket = PacketPeerUDP.new()
-  var bind_error = lab_socket.bind(control_port,"127.0.0.1")
-  if bind_error != OK:
-   status.text = "Lab control port failed: " + error_string(bind_error)
-  lab_socket.set_dest_address("127.0.0.1",bus_port)
-  DisplayServer.window_set_title("Ember Bridge / " + lab_role.to_upper())
-  if lab_role == "host": host()
-  else: join_game()
- for arg in OS.get_cmdline_user_args():
-  if arg == "--capture":
-   capture_at = 1.0
-   setup_menu.hide()
-  if arg == "--test-host":
-   test_mode = "host"
-   host()
-  if arg == "--test-client":
-   test_mode = "client"
-   join_game()
- multiplayer.peer_connected.connect(peer_joined)
- multiplayer.peer_disconnected.connect(peer_left)
- multiplayer.connected_to_server.connect(func(): signal_panel.hide(); status.text = "Connected • host simulates combat and movement"; connected_at = elapsed; chat.connected())
- multiplayer.connection_failed.connect(func(): network_ended("Connection failed · retry Private rooms" if OS.has_feature("web") else "Connection failed. Check address / UDP 27840.","multiplayer_connect_failed"))
- multiplayer.server_disconnected.connect(func(): network_ended("Host disconnected • returned to solo"))
+# Compatibility properties read by PlayerChat
+var mode := "solo" # "solo" | "host" | "client"
+var local_slot := 1
+var player_name := "Adventurer"
+var local_signal := {}
+var sprites: Dictionary = {} # slot (1..4) -> CharacterView
+var enemy_views: Dictionary = {} # enemy_id (0..23) -> EnemyView
 
-func toggle_menu():
- if setup_menu.visible:
-  setup_menu.hide()
-  if lobby != null and lobby.active: lobby.panel.show(); return
-  if pairing_role != "" and (rtc == null or rtc.get_connection_state() != WebRTCPeerConnection.STATE_CONNECTED): signal_panel.show()
- else:
-  setup_menu.show()
-  if lobby != null: lobby.panel.hide()
-  signal_panel.hide()
+var _hero_class := 0
+var _stage_index := 0
+var _equipped_weapon_id := 0
+var _prev_cycle_flag := 0
+var _pending_ping := false
+var _last_stage_info: Dictionary = {}
+var _active_warnings: Array = []
+var _last_viewport_px := Vector2i.ZERO
+var _weapons_list: Array = []
+var _low_flash := false
+var _shake_enabled := true
+var _world_preview_age := 0.0
+var _hud_tick := 0
 
-func build_animations():
- animations = CharacterView.make_frames()
 
-func style_button(button: Button):
- for pair in [["normal",""],["hover","-HOVER"],["pressed","-PUSHED"]]:
-  var path = "res://assets/private/ui/button"+pair[1]+".png"
-  if not ResourceLoader.exists(path): continue
-  var style = StyleBoxTexture.new()
-  style.texture = load(path)
-  style.texture_margin_left = 16
-  style.texture_margin_right = 16
-  style.texture_margin_top = 16
-  style.texture_margin_bottom = 16
-  style.content_margin_left = 12
-  style.content_margin_right = 12
-  style.content_margin_top = 6
-  style.content_margin_bottom = 6
-  button.add_theme_stylebox_override(pair[0],style)
+class EdgeWarningsOverlay extends Control:
+	var warnings: Array = []
+	func _draw() -> void:
+		if warnings.is_empty():
+			return
+		var vp := size
+		for w in warnings:
+			if not bool(w.get("visible", false)):
+				continue
+			var side := int(w.get("side", 1))
+			var y := clampf(float(w.get("y", vp.y * 0.5)), 64.0, vp.y - 64.0)
+			var pulse := 0.45 + 0.55 * float(w.get("pulse", 0.5))
+			var col := Color(0.95, 0.56, 0.22, pulse)
+			var x := 14.0 if side < 0 else vp.x - 14.0
+			var dir := -1.0 if side < 0 else 1.0
+			var pts := PackedVector2Array([
+				Vector2(x + dir * 8.0, y),
+				Vector2(x - dir * 6.0, y - 10.0),
+				Vector2(x - dir * 6.0, y + 10.0),
+			])
+			draw_colored_polygon(pts, col)
 
-func network_ended(message: String, source := "multiplayer_disconnect"):
- if diagnostics != null:
-  diagnostics.capture_ice()
-  diagnostics.sample_transport()
-  var detail = diagnostics.failure_context(source)
-  detail.reason = "connection"
-  diagnostics.record("failure",detail)
-  diagnostics.flush()
- if OS.has_feature("web") and lobby != null and lobby.offer_compatibility_retry(message,source):
-  status.text = "Private room · connection attempt failed"
-  return
- solo()
- status.text = message + (" · diagnostic " + diagnostics.id if diagnostics != null and not diagnostics.id.is_empty() else "")
 
-func rtc_fail(message: String, source := "setup"):
- if diagnostics != null and not diagnostics.id.is_empty():
-  var reason = "timeout" if "timed out" in message else "gathering" if "gather" in message else "description" if "description" in message else "candidate" if "candidate" in message else "relay" if "Relay" in message or "relay" in message else "connection" if "Connection" in message else "other"
-  diagnostics.capture_ice()
-  diagnostics.sample_transport()
-  var detail = diagnostics.failure_context(source)
-  detail.reason = reason
-  diagnostics.record("failure",detail)
-  diagnostics.flush()
-  message += " · diagnostic " + diagnostics.id
- if OS.has_feature("web") and lobby != null and lobby.offer_compatibility_retry(message,source):
-  status.text = "Private room · connection attempt failed"
-  return
- var in_lobby = lobby != null and not lobby.room_id.is_empty()
- var role = "" if in_lobby else pairing_role
- if in_lobby:
-  message = message.replace("exchange fresh codes","open Private rooms and retry").replace("check answer exchange and relay access","check network and relay access")
- solo()
- if OS.has_feature("web") and role != "":
-  pairing_role = role
-  signal_panel.show()
-  pairing_copy.disabled = true
-  pairing_paste.disabled = true
-  pairing_hint.text = "Could not connect. Start again and exchange fresh codes.\nBoth players must finish: host invitation > guest reply > host accepts reply."
- else: setup_menu.show()
- status.text = message
+func _ready() -> void:
+	diagnostics = Diagnostics.new()
+	add_child(diagnostics)
 
-func show_pairing(role: String):
- pairing_role = role
- pairing_copy.text = "Copy invitation" if role == "host" else "Copy reply"
- pairing_paste.text = "Enter guest reply" if role == "host" else "Enter host invitation"
- pairing_copy.disabled = true
- pairing_paste.disabled = role == "host"
- pairing_hint.text = "HOST · 1 of 2\nPreparing your invitation…" if role == "host" else "JOIN · 1 of 2\nEnter the invitation from your host. You will then send a reply back."
- setup_menu.hide()
- signal_panel.show()
+	_weapons_list = WeaponCatalogScript.all_weapons()
 
-func request_relay_credentials(generation: int) -> Dictionary:
- var code = relay_access.text.strip_edges()
- if code.length()<8 or code.length()>128:
-  rtc_fail("Enter the private playtest access code, or choose Direct only")
-  return {}
- var request = HTTPRequest.new()
- request.timeout = 12
- request.body_size_limit = 65536
- request.max_redirects = 0
- add_child(request)
- status.text = "Getting temporary relay access…"
- var error = request.request(RelayCredentials.ENDPOINT,["Authorization: Bearer "+code],HTTPClient.METHOD_POST)
- if error != OK:
-  request.queue_free()
-  rtc_fail("Could not request relay access")
-  return {}
- var reply = await request.request_completed
- request.queue_free()
- if generation != connection_generation: return {}
- if reply[0] != HTTPRequest.RESULT_SUCCESS:
-  rtc_fail("Relay endpoint unavailable • check network and retry")
-  return {}
- if diagnostics != null:
-  diagnostics.record("http",{"action":"ice","status":int(reply[1]),"code":"ok" if reply[1] == 200 else "relay_provider_failed"})
- if reply[1] != 200:
-  rtc_fail("Relay access invalid or expired" if reply[1] in [401,403] else "Too many attempts • wait a minute" if reply[1]==429 else "Relay service unavailable • retry later")
-  return {}
- var credentials = RelayCredentials.decode(reply[3],Time.get_unix_time_from_system())
- if credentials.is_empty(): rtc_fail("Relay returned invalid or expired credentials")
- return credentials
+	# World layer (hidden in Phone Controller mode to save battery).
+	world_root = Node2D.new()
+	world_root.name = "WorldRoot"
+	add_child(world_root)
 
-func selected_connection_route() -> int:
- # A coordinated retry owns this attempt's route, independent of menu edits.
- if lobby != null and lobby.active and not lobby.room_id.is_empty() and lobby.epoch == 1:
-  return 3
- return connection_route.selected
+	world_renderer = WorldRendererScript.new()
+	world_renderer.name = "WorldRenderer"
+	world_root.add_child(world_renderer)
 
-func rtc_begin(server: bool, session: String = "") -> bool:
- if not OS.has_feature("web"):
-  status.text = "WebRTC connection codes run in the browser build. Native Host/Join uses LAN UDP."
-  return false
- if rtc_issuing:
-  status.text = "Getting relay access • please wait"
-  return false
- if diagnostics != null and (lobby == null or not lobby.active): diagnostics.begin()
- var route = selected_connection_route()
- diagnostics.record("rtc_begin",{"role":"host" if server else "client","route":route})
- reset_network()
- var generation = connection_generation
- rtc_route_mode = route
- var configuration = {"iceServers":[{"urls":["stun:stun.l.google.com:19302"]}],"iceTransportPolicy":"all"}
- if rtc_route_mode != 2:
-  rtc_issuing = true
-  var credentials = await request_relay_credentials(generation)
-  if generation != connection_generation: return false
-  rtc_issuing = false
-  if credentials.is_empty(): return false
-  configuration.iceServers = credentials.iceServers
-  configuration.iceTransportPolicy = "relay" if rtc_route_mode in [1,3] else "all"
-  if rtc_route_mode == 3:
-   configuration.iceServers = RelayCredentials.tls_only(credentials.iceServers)
-   if configuration.iceServers.is_empty():
-    rtc_fail("Relay service did not provide TLS 443 • choose another route")
-    return false
- rtc = WebRTCPeerConnection.new()
- var error = rtc.initialize(configuration)
- if error != OK:
-  rtc_fail("WebRTC initialization failed: " + error_string(error))
-  return false
- var peer = WebRTCMultiplayerPeer.new()
- error = peer.create_server() if server else peer.create_client(2)
- if error == OK: error = peer.add_peer(rtc,2 if server else 1,100)
- if error != OK:
-  rtc_fail("WebRTC peer creation failed: " + error_string(error))
-  return false
- multiplayer.multiplayer_peer = peer
- mode = "host" if server else "client"
- core.configure(1 if server else 2)
- sync_core_view()
- connected_at = elapsed
- rtc_started_ms = Time.get_ticks_msec()
- local_signal = {"game":"ember-coop","version":ConnectionCodes.VERSION,"protocol":ConnectionCodes.PROTOCOL,"session":Crypto.new().generate_random_bytes(16).hex_encode() if server else session,"type":"","sdp":"","ice":[]}
- bind_rtc_callbacks(generation)
- status.text = "Gathering connection details…"
- return true
+	actors_layer = Node2D.new()
+	actors_layer.name = "Actors"
+	actors_layer.z_index = 2
+	world_root.add_child(actors_layer)
 
-func bind_rtc_callbacks(generation: int):
- rtc.session_description_created.connect(func(type, sdp):
-  if generation != connection_generation or rtc == null: return
-  var description_error = rtc.set_local_description(type,sdp)
-  if generation != connection_generation or rtc == null: return
-  if description_error != OK:
-   rtc_fail("Local session description failed: " + error_string(description_error))
-   return
-  local_signal.type = type
-  local_signal.sdp = sdp
- )
- rtc.ice_candidate_created.connect(func(media, index, candidate):
-  if generation != connection_generation or rtc == null: return
-  local_signal.ice.append([media,index,candidate])
- )
+	weapon_vfx = WeaponVfxScript.new()
+	weapon_vfx.name = "WeaponVfx"
+	weapon_vfx.z_index = 4
+	world_root.add_child(weapon_vfx)
 
-# Keep browser text entry in a real DOM control: native paste, IME and passwords.
-func bind_browser_entry(field: LineEdit, title: String, limit: int, secret := false):
- if not OS.has_feature("web"): return
- field.editable = false
- field.tooltip_text = "Click or press Enter to type or paste"
- field.gui_input.connect(func(event):
-  if (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed) or (event is InputEventKey and event.pressed and event.keycode in [KEY_ENTER,KEY_KP_ENTER,KEY_SPACE]):
-   field.accept_event()
-   var helper = JavaScriptBridge.get_interface("EmberClipboard")
-   if helper == null: return
-   text_entry_callback = JavaScriptBridge.create_callback(func(args):
-    if args.size() > 0 and str(args[0]) != "": field.text = str(args[0])
-    field.grab_focus()
-   )
-   helper.paste(title,text_entry_callback,field.text,limit,secret)
- )
+	camera = Camera2D.new()
+	camera.name = "GameCamera"
+	camera.position = Vector2(480.0, 270.0)
+	camera.enabled = true
+	world_root.add_child(camera)
 
-func paste_signal():
- if OS.has_feature("web"):
-  var generation = connection_generation
-  clipboard_callback = JavaScriptBridge.create_callback(func(args):
-   if generation != connection_generation or args.size() == 0 or str(args[0]) == "": return
-   signal_in.text = str(args[0])
-   rtc_accept()
-  )
-  var helper = JavaScriptBridge.get_interface("EmberClipboard")
-  helper.paste("Enter guest reply" if pairing_role == "host" else "Enter host invitation",clipboard_callback)
- else:
-  signal_in.text = DisplayServer.clipboard_get()
-  rtc_accept()
+	# Network session (4P star WebRTC + /v1/lobby)
+	network_session = NetworkSessionScript.new()
+	network_session.name = "NetworkSession"
+	network_session.diagnostics = diagnostics
+	network_session.lobby_state_changed.connect(_on_lobby_state_changed)
+	network_session.peer_connected.connect(_on_peer_connected)
+	network_session.peer_disconnected.connect(_on_peer_disconnected)
+	network_session.gameplay_packet.connect(_on_gameplay_packet)
+	network_session.chat_packet.connect(_on_chat_packet)
+	add_child(network_session)
 
-func copy_signal():
- if signal_out.text == "" or clipboard_copy_pending: return
- if OS.has_feature("web"):
-  var browser_clipboard = JavaScriptBridge.get_interface("EmberClipboard")
-  if browser_clipboard == null:
-   status.text = "Clipboard unavailable • select the upper code and use your browser’s Copy command"
-   return
-  var generation = connection_generation
-  clipboard_copy_pending = true
-  clipboard_copy_callback = JavaScriptBridge.create_callback(func(args):
-   clipboard_copy_pending = false
-   if generation != connection_generation: return
-   var copied = args.size()>0 and args[0]==true
-   status.text = "Copied • send to your partner" if copied else "Copy cancelled • try again"
-   if copied:
-    pairing_hint.text = "HOST · 2 of 2\nSend the invitation to your guest. Then enter their reply here." if pairing_role == "host" else "JOIN · 2 of 2\nSend this reply to your host now. Keep this page open while they accept it."
-  )
-  status.text = "Copying connection code…"
-  browser_clipboard.copy(signal_out.text,clipboard_copy_callback)
- else:
-  DisplayServer.clipboard_set(signal_out.text)
-  status.text = "Code copied • send privately to partner"
+	# UI CanvasLayer
+	ui_layer = CanvasLayer.new()
+	ui_layer.name = "UILayer"
+	ui_layer.layer = 10
+	add_child(ui_layer)
 
-func rtc_offer():
- if await rtc_begin(true):
-  var error = rtc.create_offer()
-  if error != OK: rtc_fail("Offer creation failed: " + error_string(error))
+	edge_warnings = EdgeWarningsOverlay.new()
+	edge_warnings.name = "EdgeWarnings"
+	edge_warnings.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	edge_warnings.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	ui_layer.add_child(edge_warnings)
 
-func rtc_accept():
- var data = ConnectionCodes.decode(signal_in.text)
- if data.is_empty():
-  status.text = "Invalid/incompatible code • use a fresh code from the same game version"
-  return
- if pairing_role == "client" and data.type != "offer":
-  status.text = "That is a reply. Ask your host for an invitation."
-  return
- if pairing_role == "host" and data.type != "answer":
-  status.text = "That is an invitation. Enter your guest’s reply instead."
-  return
- if data.type == "offer":
-  if not await rtc_begin(false,data.session): return
- elif rtc == null or mode != "host" or local_signal.get("session") != data.session or rtc.get_signaling_state() != WebRTCPeerConnection.SIGNALING_STATE_HAVE_LOCAL_OFFER:
-  status.text = "Answer does not match a pending offer • exchange fresh codes"
-  return
- var error = rtc.set_remote_description(data.type,data.sdp)
- if error != OK:
-  rtc_fail("Could not accept session description: " + error_string(error))
-  return
- if rtc == null: return # A synchronous description callback may have failed.
- for candidate in data.ice:
-  error = rtc.add_ice_candidate(candidate[0],int(candidate[1]),candidate[2])
-  if error != OK:
-   rtc_fail("Could not accept connection candidate: " + error_string(error))
-   return
- rtc_connect_ms = Time.get_ticks_msec()
- if data.type == "answer":
-  pairing_hint.text = "HOST · Connecting\nGuest reply accepted. Keep both pages open."
-  pairing_paste.disabled = true
- status.text = "Connecting • compatibility TLS 443" if rtc_route_mode == 3 else "Connecting • relay only" if rtc_route_mode == 1 else "Connecting • direct / relay fallback" if rtc_route_mode == 0 else "Connecting directly • relay disabled"
+	game_ui = GameUIScript.new()
+	game_ui.name = "GameUI"
+	game_ui.set_weapons(_weapons_list)
+	game_ui.solo_requested.connect(_on_solo_requested)
+	game_ui.stage_selected.connect(_on_stage_selected)
+	game_ui.hero_selected.connect(_on_hero_selected)
+	game_ui.weapon_selected.connect(_on_weapon_selected)
+	game_ui.settings_changed.connect(_on_settings_changed)
+	game_ui.play_mode_changed.connect(_on_play_mode_changed)
+	game_ui.lobby_action.connect(_on_lobby_action)
+	game_ui.chat_toggle_requested.connect(_on_chat_toggle_requested)
+	game_ui.ping_requested.connect(func(): _pending_ping = true)
+	ui_layer.add_child(game_ui)
 
-func rtc_update(now: int):
- if rtc != null and not local_signal.is_empty():
-  var state = rtc.get_connection_state()
-  if state == WebRTCPeerConnection.STATE_CONNECTED: rtc_connect_ms = 0
-  if state in [WebRTCPeerConnection.STATE_FAILED,WebRTCPeerConnection.STATE_CLOSED]:
-   rtc_fail("Connection failed • check network and exchange fresh codes","rtc_terminal")
-   return
-  if state == WebRTCPeerConnection.STATE_DISCONNECTED:
-   if rtc_disconnected_ms == 0: rtc_disconnected_ms = now
-   if now-rtc_disconnected_ms > 10000:
-    rtc_fail("Connection lost • exchange fresh codes; automatic reconnect is deferred","disconnect_timeout")
-    return
-  else: rtc_disconnected_ms = 0
-  if rtc_connect_ms > 0 and state != WebRTCPeerConnection.STATE_CONNECTED and now-rtc_connect_ms > 60000:
-   rtc_fail("Connection timed out • check answer exchange and relay access","connect_timeout")
-   return
-  if not signal_finished:
-   if now-rtc_started_ms > 30000:
-    rtc_fail("Connection gathering timed out • check browser/network and relay access","gather_timeout")
-    return
-   if rtc.get_gathering_state() == WebRTCPeerConnection.GATHERING_STATE_COMPLETE and local_signal.sdp != "":
-    signal_finished = true
-    if local_signal.ice.is_empty():
-     rtc_fail("No connection candidates • check browser/network and connection mode","no_candidates")
-     return
-    var code = ConnectionCodes.encode(local_signal)
-    if code.length() > ConnectionCodes.MAX_CODE:
-     rtc_fail("Connection details exceed prototype size limits")
-     return
-    if ConnectionCodes.decode(code).is_empty():
-     rtc_fail("Generated connection details exceed prototype limits")
-     return
-    signal_out.text = code
-    pairing_copy.disabled = false
-    pairing_paste.disabled = mode != "host"
-    pairing_hint.text = "HOST · 1 of 2\nCopy your invitation and send it to your guest. Then enter their reply." if mode == "host" else "JOIN · 2 of 2\nCopy your reply and send it to the host now. They must accept it to connect."
-    if state != WebRTCPeerConnection.STATE_CONNECTED:
-     status.text = "Connection ready · waiting for partner" if lobby != null and lobby.active else "Connection code ready • send privately to partner"
+	chat = PlayerChatScript.new()
+	chat.name = "PlayerChat"
+	chat.outgoing.connect(_on_chat_outgoing)
+	chat.unread_changed.connect(func(cnt: int):
+		if game_ui != null and game_ui.get_hud_overlay() != null:
+			game_ui.get_hud_overlay().set_unread_chat(cnt)
+	)
+	add_child(chat)
+	chat.setup(self, ui_layer)
+	chat.set_collapsed(true)
 
-func _process(_dt):
- rtc_update(Time.get_ticks_msec())
- update_sprite_positions()
- if capture_at > 0 and elapsed >= capture_at:
-  capture_at = -1
-  get_viewport().get_texture().get_image().save_png("res://preview.png")
-  get_tree().quit()
+	_apply_settings(game_ui.get_settings())
+	_init_core(1, 1, _stage_index)
+	_sync_world_visibility()
+	_sync_responsive_viewport()
+	_push_hud()
 
-func reset_network():
- snapshot_interpolator.reset()
- if chat != null: chat.clear_session()
- if local_marker != null: local_marker.hide()
- connection_generation += 1
- if OS.has_feature("web"):
-  var browser_clipboard = JavaScriptBridge.get_interface("EmberClipboard")
-  if browser_clipboard != null: browser_clipboard.cancel()
- rtc_issuing = false
- if multiplayer.multiplayer_peer:
-  multiplayer.multiplayer_peer.close()
- multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
- if rtc != null: rtc.close()
- rtc = null
- local_signal = {}
- rtc_started_ms = 0
- rtc_connect_ms = 0
- rtc_disconnected_ms = 0
- signal_out.clear()
- signal_in.clear()
- rx = 0
- tx = 0
- rtt = -1
- snapshot_seq = 0
- last_snapshot_seq = 0
- snapshot_gaps = 0
- last_snapshot_ms = 0
- outbox.clear()
- signal_finished = false
- players.clear()
- for s in sprites.values(): s.queue_free()
- sprites.clear()
- enemy_hp = 12
+	get_viewport().size_changed.connect(_sync_responsive_viewport)
 
-func sync_core_view():
- var state = core.actors()
- for id in sprites.keys():
-  if not state.has(id):
-   sprites[id].queue_free()
-   sprites.erase(id)
- players = state
- enemy_hp = core.command(10,1)
- snapshot_seq = core.command(10,11)
+	# Keep solo/title preview richly lit with live CraftPix backdrop & hero.
+	_update_visual_scene(0.0)
 
-func _exit_tree():
- if core != null: core.close()
 
-func solo():
- if diagnostics != null and not diagnostics.id.is_empty():
-  diagnostics.capture_ice()
-  diagnostics.record("leave")
-  diagnostics.flush()
- if lobby != null: lobby.close()
- setup_menu.hide()
- signal_panel.hide()
- reset_network()
- pairing_role = ""
- mode = "solo"
- core.configure(1)
- sync_core_view()
- status.text = "Solo"
+func _init_core(role: int, slot: int, stage_idx: int) -> void:
+	if core != null:
+		core.close()
+	core = PortableCoreV2.new()
+	if not core.valid:
+		push_error("PortableCoreV2 failed to load (expected ec_v2_* ABI 0x00020000).")
+		return
+	core.outgoing_message.connect(_on_core_outgoing)
+	core.core_event.connect(_on_core_event)
+	core.configure(role, slot, stage_idx)
+	local_slot = slot
+	_stage_index = stage_idx
+	if role == 1:
+		core.set_player_active(1, true, _hero_class)
+	_clear_entity_views()
+	_last_stage_info = core.stage_info()
+	world_renderer.load_stage(_stage_index, _map_stage_for_renderer(_last_stage_info))
+	weapon_vfx.clear_all()
+	_sync_entity_views(0.0)
 
-func profile_from_menu() -> bool:
- if OS.has_feature("web"): return true
- var chosen = preload("res://src/player_chat.gd").clean_text(native_name.text,24)
- if chosen.is_empty():
-  setup_menu.show()
-  status.text = "Enter your player name (1–24 characters)"
-  native_name.grab_focus()
-  return false
- player_name = chosen
- return true
 
-func host():
- if not profile_from_menu(): return
- if lobby != null: lobby.close()
- setup_menu.hide()
- if OS.has_feature("web"):
-  solo()
-  show_pairing("host")
-  rtc_offer()
-  return
- reset_network()
- var peer = ENetMultiplayerPeer.new()
- var error = peer.create_server(port,1)
- if error != OK:
-  solo()
-  status.text = "Host failed: " + error_string(error)
-  return
- multiplayer.multiplayer_peer = peer
- mode = "host"
- core.configure(1)
- sync_core_view()
- status.text = "Host / UDP %d / waiting" % port
+func _sync_responsive_viewport() -> void:
+	var win_sz := DisplayServer.window_get_size()
+	if win_sz.x <= 0 or win_sz.y <= 0 or win_sz == _last_viewport_px:
+		return
+	_last_viewport_px = win_sz
+	var is_portrait := win_sz.y > int(float(win_sz.x) * 1.05)
+	var target := Vector2i(420, 740) if is_portrait else Vector2i(960, 540)
+	if win_sz.x <= 900 and not is_portrait:
+		target = Vector2i(844, 390)
+	get_tree().root.content_scale_size = target
 
-func join_game():
- if not profile_from_menu(): return
- if lobby != null: lobby.close()
- setup_menu.hide()
- if OS.has_feature("web"):
-  solo()
-  show_pairing("client")
-  status.text = "Join your host"
-  return
- reset_network()
- var peer = ENetMultiplayerPeer.new()
- var error = peer.create_client(address.text.strip_edges(),port)
- if error != OK:
-  solo()
-  status.text = "Join failed: " + error_string(error)
-  return
- multiplayer.multiplayer_peer = peer
- mode = "client"
- core.configure(2)
- sync_core_view()
- status.text = "Connecting…"
- connected_at = elapsed
 
-func peer_joined(id: int):
- if mode == "host":
-  core.peer_active(true)
-  sync_core_view()
-  chat.connected()
-  test_partner_seen = true
-  signal_panel.hide()
-  status.text = "Partner joined • relay-only" if rtc != null and rtc_route_mode == 1 else "Partner joined • host authority • snapshots 20 Hz"
+func _apply_settings(s: Dictionary) -> void:
+	player_name = str(s.get("player_name", "Adventurer"))
+	_hero_class = clampi(int(s.get("hero_class", 0)), 0, 3)
+	_stage_index = clampi(int(s.get("stage_index", 0)), 0, 3)
+	_shake_enabled = bool(s.get("screen_shake", true))
+	_low_flash = bool(s.get("low_flash", false))
+	var audio_on := bool(s.get("audio_enabled", true))
+	var master_idx := AudioServer.get_bus_index("Master")
+	if master_idx >= 0:
+		AudioServer.set_bus_mute(master_idx, not audio_on)
+	if weapon_vfx != null:
+		weapon_vfx.set_accessibility(_low_flash, not _shake_enabled)
+	if network_session != null:
+		network_session.configure_mode(
+			str(s.get("play_mode", "direct")),
+			4,
+			str(s.get("play_mode", "direct")) == "shared_screen" and str(s.get("shared_role", "host")) == "controller",
+			int(s.get("route_mode", 0))
+		)
+		var key_str := str(game_ui.get_settings_panel().get_playtest_key()) if game_ui != null else ""
+		if not key_str.is_empty():
+			network_session.set_playtest_key(key_str)
+	_sync_world_visibility()
 
-func peer_left(_id: int):
- if mode == "host":
-  chat.peer_left()
-  core.peer_active(false)
-  sync_core_view()
-  status.text = "Partner left • waiting for another"
+
+func _sync_world_visibility() -> void:
+	var suppressed: bool = game_ui != null and bool(game_ui.is_world_render_suppressed())
+	if world_root != null:
+		world_root.visible = not suppressed
+	if camera != null:
+		camera.enabled = not suppressed
+	if edge_warnings != null:
+		edge_warnings.visible = not suppressed
+	if suppressed and weapon_vfx != null:
+		weapon_vfx.clear_all()
+
+
+func _map_stage_for_renderer(info: Dictionary) -> Dictionary:
+	var cp: Rect2 = info.get("checkpoint", Rect2())
+	var pt: Rect2 = info.get("portal", Rect2())
+	return {
+		"platforms": info.get("platforms", []),
+		"hazards": info.get("hazards", []),
+		"checkpoint": Vector2(cp.get_center().x, cp.end.y),
+		"checkpoint_active": bool(info.get("checkpoint_reached", false)),
+		"portal": Vector2(pt.get_center().x, pt.end.y),
+		"portal_open": bool(info.get("portal_open", false)),
+	}
+
+
+func _map_enemy_for_view(e: Dictionary) -> Dictionary:
+	var fsm := clampi(int(e.get("fsm", 0)), 0, FSM_TO_CLIP.size() - 1)
+	var out := e.duplicate()
+	out["max_poise"] = e.get("poise_max", 0)
+	out["state"] = FSM_TO_CLIP[fsm]
+	out["staggered"] = (fsm == 5 or int(e.get("stagger_ticks", 0)) > 0)
+	return out
+
+
+func _clear_entity_views() -> void:
+	for s in sprites.values():
+		if is_instance_valid(s):
+			s.queue_free()
+	sprites.clear()
+	for ev in enemy_views.values():
+		if is_instance_valid(ev):
+			ev.queue_free()
+	enemy_views.clear()
+
+
+func _on_solo_requested(stage_idx: int, hero_cls: int) -> void:
+	_stage_index = clampi(stage_idx, 0, 3)
+	_hero_class = clampi(hero_cls, 0, 3)
+	mode = "solo"
+	network_session.close()
+	chat.clear_session()
+	_init_core(1, 1, _stage_index)
+	_sync_world_visibility()
+	_push_hud()
+
+
+func _on_stage_selected(stage_idx: int) -> void:
+	_stage_index = clampi(stage_idx, 0, 3)
+	if mode != "client" and core != null and core.valid:
+		core.select_stage(_stage_index)
+		_last_stage_info = core.stage_info()
+		world_renderer.load_stage(_stage_index, _map_stage_for_renderer(_last_stage_info))
+		_clear_entity_views()
+		weapon_vfx.clear_all()
+		_sync_entity_views(0.0)
+
+
+func _on_hero_selected(hero_cls: int) -> void:
+	_hero_class = clampi(hero_cls, 0, 3)
+	if mode != "client" and core != null and core.valid:
+		core.set_player_active(local_slot, true, _hero_class)
+		_sync_entity_views(0.0)
+
+
+func _on_weapon_selected(weapon_id: int) -> void:
+	_equipped_weapon_id = clampi(weapon_id, 0, WeaponCatalogScript.WEAPON_COUNT - 1)
+	_push_hud()
+
+
+func _on_settings_changed(s: Dictionary) -> void:
+	_apply_settings(s)
+
+
+func _on_play_mode_changed(_play_mode: String, _shared_role: String) -> void:
+	_sync_world_visibility()
+	if _play_mode == "shared_screen" and _shared_role == "host":
+		var key_str := str(game_ui.get_settings_panel().get_playtest_key())
+		if network_session.room_id.is_empty() and network_session.validate_key(key_str):
+			network_session.set_playtest_key(key_str)
+			mode = "host"
+			_init_core(1, 1, _stage_index)
+			network_session.create_room("%s Party" % player_name.left(18), 4, "shared_screen")
+
+
+func _on_lobby_action(action: String, payload: Dictionary) -> void:
+	var key_str := str(game_ui.get_settings_panel().get_playtest_key())
+	if not key_str.is_empty():
+		network_session.set_playtest_key(key_str)
+	match action:
+		"refresh":
+			network_session.open_lobby()
+		"create":
+			mode = "host"
+			_init_core(1, 1, _stage_index)
+			var mp := clampi(int(payload.get("maxPlayers", 4)), 2, 4)
+			var rmode := str(payload.get("mode", game_ui.get_play_mode()))
+			network_session.create_room(str(payload.get("name", "Ember Party")), mp, rmode)
+		"join":
+			var as_ctrl := bool(payload.get("controllerOnly", false))
+			if as_ctrl:
+				game_ui.get_settings_panel().set_play_mode("shared_screen", "controller")
+			network_session.join_room(str(payload.get("id", "")), as_ctrl)
+		"leave":
+			network_session.close()
+			mode = "solo"
+			chat.clear_session()
+			_init_core(1, 1, _stage_index)
+		"retry_tls":
+			network_session.request_tls_retry()
+		"copy_join_url":
+			var url := str(payload.get("url", ""))
+			if not url.is_empty():
+				if OS.has_feature("web"):
+					var cb = JavaScriptBridge.get_interface("EmberClipboard")
+					if cb != null:
+						cb.copy(url, JavaScriptBridge.create_callback(func(_args): pass))
+				else:
+					DisplayServer.clipboard_set(url)
+
+
+func _on_lobby_state_changed(state: Dictionary) -> void:
+	if game_ui != null:
+		game_ui.update_lobby(state)
+	var net_role := str(state.get("role", ""))
+	if net_role == "client" and mode != "client":
+		mode = "client"
+		local_slot = int(state.get("local_slot", 2))
+		_init_core(2, local_slot, _stage_index)
+		if bool(state.get("controller_only", false)):
+			game_ui.show_screen("controller")
+		else:
+			game_ui.show_screen("playing")
+	elif net_role == "host" and mode != "host":
+		mode = "host"
+		local_slot = 1
+		if game_ui.get_current_screen() == "lobby" and bool(state.get("connected_slots", []).size() > 1):
+			game_ui.show_screen("playing")
+
+
+func _on_peer_connected(slot: int, _controller_only: bool) -> void:
+	if mode == "host" and core != null and core.valid and slot >= 2 and slot <= 4:
+		core.set_player_active(slot, true, (slot - 1) % 4)
+		chat.connected(slot, slot)
+		if game_ui.get_current_screen() == "lobby":
+			game_ui.show_screen("playing")
+	elif mode == "client":
+		game_ui.show_screen("controller" if game_ui.is_world_render_suppressed() else "playing")
+
+
+func _on_peer_disconnected(slot: int) -> void:
+	if mode == "host" and core != null and core.valid and slot >= 2 and slot <= 4:
+		core.set_player_active(slot, false)
+		chat.peer_left(slot)
+
+
+func _on_core_outgoing(target_slot: int, bytes: PackedByteArray) -> void:
+	if mode in ["host", "client"] and network_session != null:
+		network_session.send_gameplay(target_slot, bytes)
+
+
+func _on_gameplay_packet(sender_slot: int, bytes: PackedByteArray) -> void:
+	if core != null and core.valid:
+		core.receive_message(sender_slot, bytes)
+
+
+func _on_chat_toggle_requested() -> void:
+	if chat == null:
+		return
+	chat.toggle_panel()
+	game_ui.set_chat_open(not chat.collapsed or chat.composing)
+
+
+func _on_chat_outgoing(peer: int, packet: Dictionary) -> void:
+	if network_session != null and mode in ["host", "client"]:
+		network_session.send_chat(peer, packet)
+
+
+func _on_chat_packet(sender_slot: int, packet: Dictionary) -> void:
+	if chat != null:
+		chat.receive(sender_slot, packet)
+
+
+func _on_core_event(ev_type: int, ev_slot: int, _val: int, _val2: int, _tick: int) -> void:
+	match ev_type:
+		EV_ENEMY_KILL:
+			if _shake_enabled:
+				world_renderer.add_shake(Vector2.RIGHT, 4.5)
+			if sprites.has(ev_slot):
+				sprites[ev_slot].trigger_hitstop()
+		EV_STAGGER:
+			if _shake_enabled:
+				world_renderer.add_shake(Vector2.UP, 3.5)
+		EV_PLAYER_HURT:
+			if _shake_enabled:
+				world_renderer.add_shake(Vector2.LEFT, 5.0)
+		EV_CHECKPOINT:
+			_last_stage_info = core.stage_info()
+			world_renderer.set_stage_info(_map_stage_for_renderer(_last_stage_info))
+		EV_STAGE_CHANGE:
+			_last_stage_info = core.stage_info()
+			_stage_index = int(_last_stage_info.get("stage_index", _stage_index))
+			world_renderer.load_stage(_stage_index, _map_stage_for_renderer(_last_stage_info))
+			_clear_entity_views()
+			weapon_vfx.clear_all()
+			_push_hud()
+
 
 func social_peers() -> PackedInt32Array:
- return multiplayer.get_peers()
+	if network_session != null:
+		return network_session.social_peers()
+	return PackedInt32Array()
 
-@rpc("any_peer", "call_remote", "reliable")
-func social_packet(packet: Dictionary):
- chat.receive(multiplayer.get_remote_sender_id(),packet)
 
-@rpc("any_peer", "call_remote", "unreliable_ordered")
-func gameplay_message(bytes: PackedByteArray):
- rx += 1
- var sender = multiplayer.get_remote_sender_id()
- var sender_slot = 0
- if mode == "host" and sender in multiplayer.get_peers(): sender_slot = 2
- if mode == "client" and sender == 1: sender_slot = 1
- if sender_slot == 0: return
- var before = core.command(10,11)
- var result = core.receive_message(sender_slot,bytes)
- sync_core_view()
- if mode == "client" and result == 0:
-  snapshot_interpolator.push(core.command(10,0),players,Time.get_ticks_msec())
-  var sequence = core.command(10,11)
-  last_snapshot_ms = Time.get_ticks_msec()
-  if before > 0: snapshot_gaps += maxi(0,sequence-before-1)
-  last_snapshot_seq = sequence
+func peer_slot(peer_id: int) -> int:
+	return clampi(peer_id, 1, 4)
 
-@rpc("any_peer", "call_remote", "unreliable")
-func ping(sent: int):
- rx += 1
- var sender = multiplayer.get_remote_sender_id()
- if sender in multiplayer.get_peers(): queue_packet("pong",[sender,sent])
 
-@rpc("any_peer", "call_remote", "unreliable")
-func pong(sent: int):
- rx += 1
- rtt = Time.get_ticks_msec()-sent
+func camera_view_rect() -> Rect2:
+	var cpos: Vector2 = camera.position if camera != null else Vector2(480.0, 270.0)
+	return Rect2(cpos - Vector2(WorldRendererScript.VIEW_W * 0.5, WorldRendererScript.VIEW_H * 0.5), Vector2(WorldRendererScript.VIEW_W, WorldRendererScript.VIEW_H))
 
-func queue_packet(kind: String, data: Array):
- if outbox.size() < 256: outbox.append({"due":Time.get_ticks_msec()+delay_ms,"kind":kind,"data":data})
 
-func flush_packets():
- var now = Time.get_ticks_msec()
- while not outbox.is_empty() and outbox[0].due <= now:
-  var packet = outbox.pop_front()
-  var d = packet.data
-  if multiplayer.multiplayer_peer.get_connection_status() != MultiplayerPeer.CONNECTION_CONNECTED: continue
-  tx += 1
-  match packet.kind:
-   "gameplay":
-    if mode == "client": gameplay_message.rpc_id(1,d[0])
-    elif mode == "host" and not multiplayer.get_peers().is_empty(): gameplay_message.rpc(d[0])
-   "ping":
-    if d[0] in multiplayer.get_peers(): ping.rpc_id(d[0],d[1])
-   "pong":
-    if d[0] in multiplayer.get_peers(): pong.rpc_id(d[0],d[1])
+func _gather_local_input() -> Dictionary:
+	if chat != null and chat.composing:
+		return {"axis": 0.0, "aim_y": 0.0, "flags": 0}
+	if game_ui != null:
+		var scr: String = str(game_ui.get_current_screen())
+		if scr not in ["playing", "controller"]:
+			return {"axis": 0.0, "aim_y": 0.0, "flags": 0}
 
-func lab_control():
- if lab_socket == null: return
- while lab_socket.get_available_packet_count() > 0:
-  var data = JSON.parse_string(lab_socket.get_packet().get_string_from_utf8())
-  if not data is Dictionary: continue
-  if data.get("kind") == "capture": get_viewport().get_texture().get_image().save_png("res://build/lab-"+lab_role+".png")
-  if data.get("kind") == "quit": get_tree().quit()
-  if data.get("kind") == "input":
-   control_input = [clampf(float(data.get("axis",0)),-1,1),bool(data.get("jump",false)),bool(data.get("attack",false))]
-   delay_ms = clampi(int(data.get("delay",0)),0,200)
-   last_control = Time.get_ticks_msec()
- if get_window().has_focus(): lab_socket.put_packet(JSON.stringify({"kind":"keys","keys":LabKeys.read_keys()}).to_utf8_buffer())
- if Time.get_ticks_msec()-last_control > 250: control_input = [0.0,false,false]
- if tick % 15 == 0:
-  var age = Time.get_ticks_msec()-last_snapshot_ms if last_snapshot_ms > 0 else -1
-  var info = {"kind":"stats","role":lab_role,"mode":mode,"players":players.size(),"rtt":rtt,"age":age,"seq":snapshot_seq if mode=="host" else last_snapshot_seq,"gaps":snapshot_gaps,"tx":tx,"rx":rx,"delay":delay_ms,"pid":OS.get_process_id(),"x":players.get(1 if lab_role=="host" else 2,{}).get("x",-1),"hp":enemy_hp}
-  lab_socket.put_packet(JSON.stringify(info).to_utf8_buffer())
-  debug_label.text = "RTT %s ms / delay %d ms each way / actors %d\nTX %d RX %d / snapshot %d / age %d ms / gaps %d" % [str(rtt) if rtt>=0 else "--",delay_ms,players.size(),tx,rx,snapshot_seq if mode=="host" else last_snapshot_seq,age,snapshot_gaps]
+	var axis := 0.0
+	var aim_y := 0.0
+	var flags := 0
+	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
+		axis -= 1.0
+	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
+		axis += 1.0
+	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
+		aim_y -= 1.0
+	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
+		aim_y += 1.0
+	if Input.is_key_pressed(KEY_SPACE) or Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
+		flags |= FLAG_JUMP
+	if Input.is_key_pressed(KEY_J) or Input.is_key_pressed(KEY_F) or Input.is_key_pressed(KEY_Z):
+		flags |= FLAG_MELEE
+	if Input.is_key_pressed(KEY_K) or Input.is_key_pressed(KEY_L) or Input.is_key_pressed(KEY_X):
+		flags |= FLAG_FIRE
+	if Input.is_key_pressed(KEY_P) or _pending_ping:
+		flags |= FLAG_PING
+		_pending_ping = false
 
-func _physics_process(dt):
- elapsed += dt
- tick += 1
- lab_control()
- flush_packets()
- if tick % 60 == 0 and mode != "solo":
-  for peer_id in multiplayer.get_peers(): queue_packet("ping",[peer_id,Time.get_ticks_msec()])
- if OS.has_feature("web") and debug_label != null:
-  debug_label.get_parent().visible = mode != "solo" and rtc_route_mode == 1 and not signal_panel.visible and not setup_menu.visible and not (lobby != null and lobby.panel.visible)
-  if tick % 15 == 0:
-   var age = Time.get_ticks_msec()-last_snapshot_ms if last_snapshot_ms > 0 else -1
-   debug_label.text = "RTT %s ms / actors %d / dummy HP %d / tick %d\nTX %d RX %d / snapshot %d / age %d ms" % [str(rtt) if rtt>=0 else "--",players.size(),enemy_hp,core.command(10,0),tx,rx,snapshot_seq if mode=="host" else last_snapshot_seq,age]
- var typing = get_viewport().gui_get_focus_owner() is TextEdit or get_viewport().gui_get_focus_owner() is LineEdit
- var keys = LabKeys.read_keys()
- var axis = float(keys.d or keys.right)-float(keys.a or keys.left)
- var jump = keys.w or keys.up or Input.is_physical_key_pressed(KEY_SPACE)
- var attack = keys.f or keys.l or Input.is_physical_key_pressed(KEY_J)
- if lab_role != "":
-  axis = control_input[0]
-  jump = control_input[1]
-  attack = control_input[2]
- var ui_open = typing or (chat != null and chat.composing) or setup_menu.visible or signal_panel.visible or (lobby != null and lobby.panel.visible)
- if ui_open: axis = 0; jump = false; attack = false
- if test_mode == "client": axis = 1.0 if players.get(2,{}).get("x",0.0) < 680.0 else 0.0; jump = elapsed < 2 and fmod(elapsed,1.2)<0.15; attack = true
- if mode == "client" and rtc == null and multiplayer.multiplayer_peer.get_connection_status() != MultiplayerPeer.CONNECTION_CONNECTED and elapsed-connected_at > (60 if OS.has_feature("web") else 8):
-  solo()
-  status.text = "Connection timed out • returned to solo"
- if not ui_open and mode != "client" and Input.is_physical_key_pressed(KEY_R): core.command(11)
- core.step(axis,jump,attack)
- # Send this tick's output now; artificial delay still honors each due time.
- flush_packets()
- sync_core_view()
- enemy_flash = maxf(0,enemy_flash-dt)
- var local_id = 2 if mode == "client" else 1
- if players.has(local_id): camera.position.x = 480.0
- update_sprites()
- queue_redraw()
- if test_mode != "" and elapsed > (8 if test_mode == "host" else 6):
-  if test_mode == "host" and (not test_partner_seen or enemy_hp >= 12):
-   push_error("NETWORK TEST: host failed mode=%s actors=%s hp=%d tx=%d rx=%d" % [mode,str(players),enemy_hp,tx,rx])
-   get_tree().quit(1)
-  elif test_mode == "client" and (players.size() != 2 or not players.has(2) or enemy_hp >= 12):
-   push_error("NETWORK TEST: guest failed mode=%s actors=%s hp=%d tx=%d rx=%d" % [mode,str(players),enemy_hp,tx,rx])
-   get_tree().quit(1)
-  else:
-   print("NETWORK TEST PASS ",test_mode," players=",players.size()," hp=",enemy_hp," state=",players)
-   get_tree().quit()
+	var cycle := 0
+	if Input.is_key_pressed(KEY_Q) or Input.is_key_pressed(KEY_BRACKETLEFT):
+		cycle = -1
+	elif Input.is_key_pressed(KEY_E) or Input.is_key_pressed(KEY_BRACKETRIGHT):
+		cycle = 1
+	if cycle != 0 and _prev_cycle_flag == 0:
+		var total := WeaponCatalogScript.WEAPON_COUNT
+		_equipped_weapon_id = (_equipped_weapon_id + cycle + total) % total
+		_push_hud()
+	_prev_cycle_flag = cycle
 
-func update_sprites():
- var local_id = 2 if mode == "client" else 1
- for id in players:
-  if not sprites.has(id):
-   var sprite: Node2D
-   if animations.has_animation("Idle"):
-    sprite = CharacterView.new()
-    sprite.sprite_frames = animations
-   else:
-    sprite = Sprite2D.new()
-    sprite.texture = sheet
-    sprite.hframes = 5
-    sprite.scale = Vector2(1.5,1.5)
-   if not sprite is AnimatedSprite2D: sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
-   add_child(sprite)
-   sprites[id] = sprite
-  var s = players[id]
-  var sprite = sprites[id]
-  sprite.modulate = Color("ffffff") if id == local_id else Color("8ed9ed")
-  sprite.flip_h = s.face < 0
-  if sprite is AnimatedSprite2D:
-   sprite.present(s)
-  else:
-   sprite.position = Vector2(s.x,s.y-17)
-   sprite.frame = 4 if s.animation == 3 else 3 if s.animation == 2 else 1+int(elapsed*10)%2 if s.animation in [1,4] else 0
+	if game_ui != null:
+		var ti: Dictionary = game_ui.get_touch_input()
+		var t_axis := float(ti.get("axis", 0.0))
+		if absf(t_axis) > absf(axis):
+			axis = t_axis
+		var t_aim := float(ti.get("aim_y", 0.0))
+		if absf(t_aim) > absf(aim_y):
+			aim_y = t_aim
+		flags |= int(ti.get("flags", 0))
 
- local_marker.visible = players.has(local_id)
- if local_marker.visible:
-  var local_state = players[local_id]
-  var above_feet = 74.0 if sprites[local_id] is AnimatedSprite2D else 48.0
-  local_marker.position = Vector2(local_state.x,local_state.y-above_feet)
+	return {"axis": clampf(axis, -1.0, 1.0), "aim_y": clampf(aim_y, -1.0, 1.0), "flags": flags}
 
-func update_sprite_positions():
- if mode != "client": return
- var presented = snapshot_interpolator.sample(players,Time.get_ticks_msec(),2)
- for id in presented:
-  if not sprites.has(id): continue
-  var sprite = sprites[id]
-  var state = presented[id]
-  # CharacterView.present advances a 60 Hz pose clock; rendering only moves it.
-  sprite.position = Vector2(state.x,state.y if sprite is AnimatedSprite2D else state.y-17.0)
 
-func _draw():
- draw_rect(Rect2(0,0,960,540),Color("17212d"))
- for x in range(0,960,32):
-  for y in range(448,480,32):
-   if ground_tile: draw_texture_rect(ground_tile,Rect2(x,y,32,32),false)
-   else:
-    draw_rect(Rect2(x,y,32,32),Color("43545d"))
-    draw_rect(Rect2(x+1,y+1,30,30),Color("4d626a"),false,1)
- if enemy_hp > 0:
-  draw_rect(Rect2(enemy_x-14,384,28,64),Color("fff1cc") if enemy_flash>0 else Color("ad677b"))
-  draw_rect(Rect2(enemy_x-25,370,50,4),Color("442c45"))
-  draw_rect(Rect2(enemy_x-25,370,50*enemy_hp/12.0,4),Color("f5b46c"))
+func _physics_process(delta: float) -> void:
+	if game_ui == null:
+		return
+	game_ui.set_chat_open(chat != null and (chat.composing or (chat.panel != null and chat.panel.visible)))
+	var scr: String = str(game_ui.get_current_screen())
+	if scr not in ["playing", "controller"]:
+		_world_preview_age += delta
+		_update_visual_scene(delta)
+		return
+	if core == null or not core.valid:
+		return
+	var inp := _gather_local_input()
+	core.set_local_input(float(inp["axis"]), float(inp["aim_y"]), int(inp["flags"]), _equipped_weapon_id)
+	core.step()
+
+	if not game_ui.is_world_render_suppressed():
+		_update_visual_scene(delta)
+	_hud_tick += 1
+	if _hud_tick >= 3:
+		_hud_tick = 0
+		_push_hud()
+
+
+func _update_visual_scene(delta: float) -> void:
+	if game_ui != null and game_ui.is_world_render_suppressed():
+		return
+	if core == null or not core.valid:
+		return
+	_last_stage_info = core.stage_info()
+	world_renderer.set_stage_info(_map_stage_for_renderer(_last_stage_info))
+	world_renderer.update_visuals(delta)
+	_sync_entity_views(delta)
+
+
+func _sync_entity_views(delta: float) -> void:
+	if game_ui != null and game_ui.is_world_render_suppressed():
+		return
+	var players: Array = core.players_state()
+	var seen_slots := {}
+	for p in players:
+		var slot := int(p.get("slot", 1))
+		seen_slots[slot] = true
+		if not sprites.has(slot):
+			var cv = CharacterView.new()
+			cv.configure_hero(int(p.get("hero_class", (slot - 1) % 4)))
+			actors_layer.add_child(cv)
+			sprites[slot] = cv
+		var p_view: Dictionary = p.duplicate()
+		p_view["attack"] = float(p.get("attack_ticks", 0)) / 60.0
+		sprites[slot].present(p_view, slot == local_slot, {
+			"dt": delta,
+			"low_flash": _low_flash,
+			"show_marker": mode != "solo",
+		})
+	for slot in sprites.keys():
+		if not seen_slots.has(slot):
+			sprites[slot].queue_free()
+			sprites.erase(slot)
+
+	var sw := float(_last_stage_info.get("width", 3200.0))
+	var sh := float(_last_stage_info.get("height", 720.0))
+	var cam_res: Dictionary = world_renderer.update_camera(players, Rect2(0.0, 0.0, sw, sh), delta, _shake_enabled)
+	camera.position = Vector2(cam_res.get("position", Vector2(480.0, 270.0)))
+	var view_rect := camera_view_rect()
+
+	var enemies: Array = core.enemies_state()
+	var seen_enemies := {}
+	_active_warnings.clear()
+	for e in enemies:
+		var eid := int(e.get("id", 0))
+		seen_enemies[eid] = true
+		if not enemy_views.has(eid):
+			var ev := EnemyViewScript.new()
+			actors_layer.add_child(ev)
+			enemy_views[eid] = ev
+		enemy_views[eid].present(_map_enemy_for_view(e), _stage_index, {
+			"dt": delta,
+			"low_flash": _low_flash,
+		})
+		var warn: Dictionary = EnemyViewScript.offscreen_warning(e, view_rect)
+		if bool(warn.get("visible", false)):
+			warn["y"] = float(warn["y"]) - view_rect.position.y
+			_active_warnings.append(warn)
+	for eid in enemy_views.keys():
+		if not seen_enemies.has(eid):
+			enemy_views[eid].queue_free()
+			enemy_views.erase(eid)
+	if edge_warnings != null:
+		edge_warnings.warnings = _active_warnings
+		edge_warnings.queue_redraw()
+
+	var floor_y := sh - 80.0
+	weapon_vfx.sync_projectiles(core.projectiles_state(), floor_y)
+
+
+func _push_hud() -> void:
+	if game_ui == null or core == null or not core.valid:
+		return
+	var players: Array = core.players_state()
+	var boss_dict: Dictionary = {"active": false}
+	for e in core.enemies_state():
+		if int(e.get("archetype", 0)) == 4 and bool(e.get("alive", false)):
+			boss_dict = {
+				"active": true,
+				"name": BOSS_NAMES[clampi(_stage_index, 0, BOSS_NAMES.size() - 1)],
+				"hp": float(e.get("hp", 0.0)),
+				"max_hp": float(e.get("max_hp", 1.0)),
+				"poise": float(e.get("poise", 0.0)),
+				"max_poise": float(e.get("poise_max", 1.0)),
+				"staggered": int(e.get("fsm", 0)) == 5 or int(e.get("stagger_ticks", 0)) > 0,
+			}
+			break
+	var weapon_info := WeaponCatalogScript.get_weapon(_equipped_weapon_id)
+	game_ui.update_hud({
+		"players": players,
+		"stage_index": _stage_index,
+		"stage_name": STAGE_NAMES[clampi(_stage_index, 0, STAGE_NAMES.size() - 1)],
+		"boss": boss_dict,
+		"weapon": weapon_info,
+		"unread_chat": chat.unread_count if chat != null else 0,
+	})

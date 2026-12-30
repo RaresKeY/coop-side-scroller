@@ -57,7 +57,7 @@ func run():
  hc.outgoing.connect(func(_peer,packet): gc.receive(1,packet.duplicate(true)))
  gc.outgoing.connect(func(_peer,packet): hc.receive(37,packet.duplicate(true)))
  hc.connected()
- check(hc.names==["Terra","Rae"] and gc.names==hc.names,"Names did not replicate from authenticated slots")
+ check(hc.names.slice(0,2)==["Terra","Rae"] and gc.names==hc.names,"Names did not replicate from authenticated slots")
  hc.update_positions();gc.update_positions()
  check(hc.tags.has(2) and not hc.tags.has(1) and hc.tags[2].text=="Rae","Host perspective name tag ownership")
  check(gc.tags.has(1) and not gc.tags.has(2) and gc.tags[1].text=="Terra","Guest perspective name tag ownership")
@@ -115,7 +115,7 @@ func run():
  await process_frame
  check(expired_bubble.get_ref()==null,"Expired speech retained its drawn tail")
  gc.clear_session();hc.clear_session()
- check(gc.history.is_empty() and gc.names==["",""] and gc.session.is_empty() and gc.tags.is_empty(),"Session reset leaked identity/chat")
+ check(gc.history.is_empty() and gc.names==["","","",""] and gc.session.is_empty() and gc.tags.is_empty(),"Session reset leaked identity/chat")
  host.free();guest.free()
  print("PLAYER CHAT CONTRACTS ","FAIL" if failed else "PASS")
  quit(1 if failed else 0)

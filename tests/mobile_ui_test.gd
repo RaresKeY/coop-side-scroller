@@ -192,9 +192,10 @@ func _test_arsenal_drawer() -> void:
 		if btn != null:
 			btn.pressed.emit()
 	check(picked == [0, 29, 59], "ArsenalDrawer emits weapon_selected for 0, 29, 59 (got %s)" % str(picked))
-	drawer.set_category_filter("homing")
+	var filter_id := str(drawer._categories[1]["id"]) if drawer._categories.size() > 1 else "homing"
+	drawer.set_category_filter(filter_id)
 	var filtered_count := drawer.get_visible_weapon_count()
-	check(filtered_count > 0 and filtered_count < 60, "Category filter narrows visible cards (%d)" % filtered_count)
+	check(filtered_count > 0 and filtered_count < 60, "Category filter '%s' narrows visible cards (%d)" % [filter_id, filtered_count])
 	drawer.set_category_filter("all")
 	check(drawer.get_visible_weapon_count() == 60, "Resetting filter restores all 60 cards")
 	drawer.queue_free()

@@ -160,8 +160,8 @@
       let calls = 0;
       const isI32 = n => Number.isInteger(n) && n >= -2147483648 && n <= 2147483647;
       globalThis.EmberCoreV2Web = Object.freeze({
-        create: (role = 1, localSlot = 1, stageIndex = 0) => {
-          const h = api.ec_v2_create(0x20000, role | 0, localSlot | 0, stageIndex | 0);
+        create: (role = 1, localSlot = 1) => {
+          const h = api.ec_v2_create(0x20000, role | 0, localSlot | 0);
           if (h) handles.add(h);
           return h;
         },

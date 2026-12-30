@@ -204,6 +204,13 @@ func setup(owner_game, canvas) -> void:
 func available() -> bool:
 	if game == null:
 		return false
+	if game.get("game_ui") != null:
+		var scr := str(game.game_ui.get_current_screen())
+		if scr not in ["playing", "controller"]:
+			return false
+		var st = game.game_ui.get_settings_panel()
+		var ar = game.game_ui.get_arsenal_drawer()
+		return (st == null or not st.visible) and (ar == null or not ar.visible)
 	var menu_vis: bool = game.setup_menu != null and game.setup_menu.visible
 	var sig_vis: bool = game.signal_panel != null and game.signal_panel.visible
 	var lobby_vis: bool = game.lobby != null and game.lobby.panel != null and game.lobby.panel.visible
@@ -604,7 +611,7 @@ func update_positions() -> void:
 		place_browser_composer()
 	var visible_now = available()
 	if toggle_button != null:
-		toggle_button.visible = visible_now
+		toggle_button.visible = visible_now and (game == null or game.get("game_ui") == null)
 	var show_panel := visible_now and not collapsed
 	if panel.visible != show_panel:
 		panel.visible = show_panel
@@ -612,9 +619,21 @@ func update_positions() -> void:
 			finish_composing()
 		publish_observation()
 
-	var bounds := _arena_bounds()
-	var max_x := bounds.x - 4.0
-	var max_y := bounds.y - 4.0
+	var suppressed: bool = game != null and game.get("game_ui") != null and bool(game.game_ui.is_world_render_suppressed())
+	if suppressed:
+		for tag in tags.values():
+			tag.visible = false
+		for bubble in bubbles.values():
+			bubble.node.visible = false
+		return
+
+	var view_rect := Rect2(Vector2.ZERO, _arena_bounds())
+	if game != null and game.has_method("camera_view_rect"):
+		view_rect = game.camera_view_rect()
+	var min_x := view_rect.position.x + 4.0
+	var min_y := view_rect.position.y + 4.0
+	var max_x := view_rect.end.x - 4.0
+	var max_y := view_rect.end.y - 4.0
 
 	for slot in tags.keys():
 		if not game.sprites.has(slot) or slot == local_slot():
@@ -636,15 +655,17 @@ func update_positions() -> void:
 				game.add_child(label)
 				tags[slot] = label
 			var label = tags[slot]
+			label.visible = true
 			label.text = display_name(slot)
 			label.reset_size()
-			label.position = Vector2(clampf(feet.x - label.size.x / 2, 4, maxf(4, max_x - label.size.x)), feet.y - 92)
+			label.position = Vector2(clampf(feet.x - label.size.x / 2, min_x, maxf(min_x, max_x - label.size.x)), feet.y - 92)
 		if bubbles.has(slot):
 			var bubble = bubbles[slot].node
+			bubble.visible = true
 			bubble.reset_size()
 			bubble.position = Vector2(
-				clampf(feet.x - bubble.size.x / 2, 4, maxf(4, max_x - bubble.size.x)),
-				clampf(feet.y - 102 - bubble.size.y, 4, maxf(4, max_y - bubble.size.y - SpeechBubble.TAIL_LENGTH))
+				clampf(feet.x - bubble.size.x / 2, min_x, maxf(min_x, max_x - bubble.size.x)),
+				clampf(feet.y - 102 - bubble.size.y, min_y, maxf(min_y, max_y - bubble.size.y - SpeechBubble.TAIL_LENGTH))
 			)
 	for slot in bubbles.keys():
 		if now_ms() >= bubbles[slot].until or not game.sprites.has(slot):
@@ -668,7 +689,7 @@ func update_positions() -> void:
 			var best = rect.position
 			var distance = INF
 			for option in options:
-				if option.x < 4 or option.y < 4 or option.x + rect.size.x > max_x:
+				if option.x < min_x or option.y < min_y or option.x + rect.size.x > max_x:
 					continue
 				var candidate = Rect2(option, rect.size)
 				if candidate.grow(4).intersects(other):

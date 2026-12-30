@@ -176,9 +176,12 @@ func _draw_glow(center: Vector2, radius: float, color: Color):
 func _draw():
 	var idx := clampi(stage_index, 0, 3)
 	var tint: Dictionary = STAGE_TINTS[idx]
-	var view_left := cam_pos.x - VIEW_W * 0.5
-	var view_top := cam_pos.y - VIEW_H * 0.5
-	var screen_rect := Rect2(view_left, view_top, VIEW_W, VIEW_H)
+	var vp_sz := get_viewport_rect().size
+	var draw_w := maxf(VIEW_W, vp_sz.x)
+	var draw_h := maxf(VIEW_H, vp_sz.y)
+	var view_left := cam_pos.x - draw_w * 0.5
+	var view_top := cam_pos.y - draw_h * 0.5
+	var screen_rect := Rect2(view_left, view_top, draw_w, draw_h)
 
 	# Sky backdrop + 4-layer depth parallax (muted so actors pop sharply!)
 	draw_rect(screen_rect, tint.sky)
@@ -188,13 +191,13 @@ func _draw():
 		if tex == null:
 			continue
 		var spd: float = speeds[mini(li, speeds.size() - 1)]
-		var off_x := fmod(view_left * spd, VIEW_W)
+		var off_x := fmod(view_left * spd, draw_w)
 		if off_x < 0.0:
-			off_x += VIEW_W
+			off_x += draw_w
 		var lcol: Color = tint.bg.lerp(Color.WHITE, 0.12 if li == 0 else 0.0)
 		lcol.a = 0.72 - float(li) * 0.06
 		for tile_i in range(-1, 2):
-			draw_texture_rect(tex, Rect2(view_left - off_x + float(tile_i) * VIEW_W, view_top, VIEW_W, VIEW_H), false, lcol)
+			draw_texture_rect(tex, Rect2(view_left - off_x + float(tile_i) * draw_w, view_top, draw_w, draw_h), false, lcol)
 
 	# Exact C++ platforms
 	var platforms: Array = _stage_data.get("platforms", [])
@@ -257,4 +260,4 @@ func _draw():
 	# Subtle ground mist & atmospheric vignette tint
 	var mist_col: Color = tint.fog
 	mist_col.a = 0.22
-	draw_rect(Rect2(view_left, view_top + VIEW_H * 0.72, VIEW_W, VIEW_H * 0.28), mist_col)
+	draw_rect(Rect2(view_left, view_top + draw_h * 0.72, draw_w, draw_h * 0.28), mist_col)
