@@ -206,6 +206,23 @@
         border: 2.5px solid #e6b85c; display: flex; align-items: center; justify-content: center; user-select: none;
       }
       .ec-act-btn.down { background: rgba(216,107,40,0.82); }
+      .ec-stage-box {
+        position: fixed; left: 50%; transform: translateX(-50%); top: calc(env(safe-area-inset-top,0px) + 8px);
+        min-width: 164px; max-width: 250px;
+      }
+      .ec-weapon-bar {
+        position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom,0px) + 12px);
+        display: flex; align-items: center; gap: 6px; background: rgba(14,12,12,0.88);
+        border: 1px solid rgba(230,184,92,0.34); border-radius: 10px; padding: 5px 7px;
+        pointer-events: auto; max-width: calc(100vw - 16px);
+      }
+      @media (max-width: 600px) and (orientation: portrait) {
+        .ec-stage-box {
+          left: calc(env(safe-area-inset-left,0px) + 8px); transform: none;
+          top: calc(env(safe-area-inset-top,0px) + 60px); max-width: calc(100vw - 16px);
+        }
+        .ec-weapon-bar.with-touch { bottom: calc(env(safe-area-inset-bottom,0px) + 176px); }
+      }
       .ec-drawer {
         pointer-events: auto; background: rgba(14,12,12,0.96); border: 2px solid rgba(230,184,92,0.34);
         border-radius: 12px; width: min(520px, calc(100vw - 24px)); max-height: min(82dvh, 620px);
@@ -706,6 +723,7 @@
     if (dom.titleLayer) dom.titleLayer.style.display = screen === 'title' ? 'flex' : 'none';
     if (dom.hudLayer) dom.hudLayer.style.display = (screen === 'playing' || screen === 'controller') ? 'block' : 'none';
     if (dom.touchPad) dom.touchPad.style.display = isTouchVisible() ? 'block' : 'none';
+    if (dom.weaponBar) dom.weaponBar.classList.toggle('with-touch', isTouchVisible());
     if (dom.ctrlReticle) dom.ctrlReticle.style.display = screen === 'controller' ? 'block' : 'none';
     if (dom.arsenalOverlay) dom.arsenalOverlay.style.display = arsenalOpen ? 'flex' : 'none';
     if (dom.settingsOverlay) dom.settingsOverlay.style.display = settingsOpen ? 'flex' : 'none';
@@ -826,7 +844,7 @@
       el('div', { className: 'ec-bar-bg', style: { height: '7px' } }, [dom.bossTrail, dom.bossFill]),
       el('div', { className: 'ec-bar-bg', style: { height: '4px', marginTop: '2px' } }, [dom.bossPoise]),
     ]);
-    const stageBox = el('div', { className: 'ec-hud-box', style: { position: 'fixed', left: '50%', transform: 'translateX(-50%)', top: 'calc(env(safe-area-inset-top,0px) + 8px)', minWidth: '164px', maxWidth: '250px' } }, [
+    const stageBox = el('div', { className: 'ec-hud-box ec-stage-box' }, [
       el('div', { style: { display: 'flex', justifyContent: 'space-between', gap: '8px' } }, [dom.stageName, dom.stageNum]),
       dom.bossWrap,
     ]);
@@ -836,12 +854,13 @@
     ]);
     dom.weaponLabel = el('div', { style: { fontSize: '12px', textAlign: 'center', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } });
     dom.weaponSwatches = el('div', { className: 'ec-swatches' });
-    const weaponBar = el('div', { style: { position: 'fixed', left: '50%', transform: 'translateX(-50%)', bottom: 'calc(env(safe-area-inset-bottom,0px) + 12px)', display: 'flex', alignItems: 'center', gap: '6px', background: 'rgba(14,12,12,0.88)', border: '1px solid rgba(230,184,92,0.34)', borderRadius: '10px', padding: '5px 7px', pointerEvents: 'auto', maxWidth: 'calc(100vw - 16px)' } }, [
+    const weaponBar = el('div', { className: 'ec-weapon-bar' }, [
       el('button', { className: 'ec-btn', text: '<', onClick: () => { weaponId = (weaponId + 59) % 60; renderUI(); } }),
       el('div', { style: { minWidth: '132px', maxWidth: '180px' } }, [dom.weaponLabel, dom.weaponSwatches]),
       el('button', { className: 'ec-btn', text: '>', onClick: () => { weaponId = (weaponId + 1) % 60; renderUI(); } }),
       el('button', { className: 'ec-btn primary', text: 'Arsenal', onClick: () => { arsenalOpen = true; renderArsenal(); renderUI(); } }),
     ]);
+    dom.weaponBar = weaponBar;
     dom.ctrlReticle = el('div', { style: { position: 'fixed', left: '50%', top: '42%', width: '112px', height: '112px', margin: '-56px 0 0 -56px', borderRadius: '50%', border: '2px solid rgba(230,184,92,0.28)', display: 'none', pointerEvents: 'none' } }, [
       el('div', { style: { position: 'absolute', left: '50%', top: '50%', width: '14px', height: '14px', margin: '-7px 0 0 -7px', borderRadius: '50%', background: '#e6b85c' } }),
     ]);
