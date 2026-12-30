@@ -73,5 +73,1110 @@
     2,
     3,
     4
-  ]
+  ],
+  "heroes": {
+    "0": {
+      "name": "Knight",
+      "cell_w": 128,
+      "cell_h": 128,
+      "anchor_x": 64,
+      "anchor_y": 110,
+      "scale": 1.2,
+      "clips": {
+        "Idle": {
+          "frames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "cell_w": 128,
+          "cell_h": 128,
+          "anchor_x": 64,
+          "anchor_y": 110
+        },
+        "Walk": {
+          "frames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "cell_w": 128,
+          "cell_h": 128,
+          "anchor_x": 64,
+          "anchor_y": 110
+        },
+        "Run": {
+          "frames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "cell_w": 128,
+          "cell_h": 128,
+          "anchor_x": 64,
+          "anchor_y": 110
+        },
+        "Jump": {
+          "frames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6
+          ],
+          "cell_w": 128,
+          "cell_h": 128,
+          "anchor_x": 64,
+          "anchor_y": 110
+        },
+        "Attack 1": {
+          "frames": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
+          "cell_w": 128,
+          "cell_h": 128,
+          "anchor_x": 64,
+          "anchor_y": 110
+        },
+        "Hurt": {
+          "frames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "cell_w": 128,
+          "cell_h": 128,
+          "anchor_x": 64,
+          "anchor_y": 110
+        },
+        "Dead": {
+          "frames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9
+          ],
+          "cell_w": 128,
+          "cell_h": 128,
+          "anchor_x": 64,
+          "anchor_y": 110
+        }
+      }
+    },
+    "1": {
+      "name": "Mage",
+      "cell_w": 128,
+      "cell_h": 128,
+      "anchor_x": 64,
+      "anchor_y": 110,
+      "scale": 1.2,
+      "clips": {
+        "Idle": {
+          "frames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6
+          ],
+          "cell_w": 128,
+          "cell_h": 128,
+          "anchor_x": 64,
+          "anchor_y": 110
+        },
+        "Walk": {
+          "frames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "cell_w": 128,
+          "cell_h": 128,
+          "anchor_x": 64,
+          "anchor_y": 110
+        },
+        "Run": {
+          "frames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "cell_w": 128,
+          "cell_h": 128,
+          "anchor_x": 64,
+          "anchor_y": 110
+        },
+        "Jump": {
+          "frames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6
+          ],
+          "cell_w": 128,
+          "cell_h": 128,
+          "anchor_x": 64,
+          "anchor_y": 110
+        },
+        "Attack 1": {
+          "frames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6
+          ],
+          "cell_w": 128,
+          "cell_h": 128,
+          "anchor_x": 64,
+          "anchor_y": 110
+        },
+        "Hurt": {
+          "frames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "cell_w": 128,
+          "cell_h": 128,
+          "anchor_x": 64,
+          "anchor_y": 110
+        },
+        "Dead": {
+          "frames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9
+          ],
+          "cell_w": 128,
+          "cell_h": 128,
+          "anchor_x": 64,
+          "anchor_y": 110
+        }
+      }
+    },
+    "2": {
+      "name": "Rogue",
+      "cell_w": 128,
+      "cell_h": 128,
+      "anchor_x": 64,
+      "anchor_y": 111,
+      "scale": 1.2,
+      "clips": {
+        "Idle": {
+          "frames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "cell_w": 128,
+          "cell_h": 128,
+          "anchor_x": 64,
+          "anchor_y": 111
+        },
+        "Walk": {
+          "frames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "cell_w": 128,
+          "cell_h": 128,
+          "anchor_x": 64,
+          "anchor_y": 111
+        },
+        "Run": {
+          "frames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "cell_w": 128,
+          "cell_h": 128,
+          "anchor_x": 64,
+          "anchor_y": 111
+        },
+        "Jump": {
+          "frames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6
+          ],
+          "cell_w": 128,
+          "cell_h": 128,
+          "anchor_x": 64,
+          "anchor_y": 111
+        },
+        "Attack 1": {
+          "frames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6
+          ],
+          "cell_w": 128,
+          "cell_h": 128,
+          "anchor_x": 64,
+          "anchor_y": 111
+        },
+        "Hurt": {
+          "frames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "cell_w": 128,
+          "cell_h": 128,
+          "anchor_x": 64,
+          "anchor_y": 111
+        },
+        "Dead": {
+          "frames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9
+          ],
+          "cell_w": 128,
+          "cell_h": 128,
+          "anchor_x": 64,
+          "anchor_y": 111
+        }
+      }
+    },
+    "3": {
+      "name": "Saber Fighter",
+      "cell_w": 128,
+      "cell_h": 128,
+      "anchor_x": 64,
+      "anchor_y": 128,
+      "scale": 1.0,
+      "clips": {
+        "Idle": {
+          "frames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "cell_w": 128,
+          "cell_h": 128,
+          "anchor_x": 64,
+          "anchor_y": 128
+        },
+        "Walk": {
+          "frames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11
+          ],
+          "cell_w": 128,
+          "cell_h": 128,
+          "anchor_x": 64,
+          "anchor_y": 128
+        },
+        "Run": {
+          "frames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11
+          ],
+          "cell_w": 128,
+          "cell_h": 128,
+          "anchor_x": 64,
+          "anchor_y": 128
+        },
+        "Jump": {
+          "frames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16
+          ],
+          "cell_w": 128,
+          "cell_h": 128,
+          "anchor_x": 64,
+          "anchor_y": 128
+        },
+        "Attack 1": {
+          "frames": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
+          "cell_w": 128,
+          "cell_h": 128,
+          "anchor_x": 64,
+          "anchor_y": 128
+        },
+        "Hurt": {
+          "frames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "cell_w": 128,
+          "cell_h": 128,
+          "anchor_x": 64,
+          "anchor_y": 128
+        },
+        "Dead": {
+          "frames": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
+          "cell_w": 128,
+          "cell_h": 128,
+          "anchor_x": 64,
+          "anchor_y": 128
+        }
+      }
+    }
+  },
+  "enemies": {
+    "walker": {
+      "cell_w": 128,
+      "cell_h": 128,
+      "anchor_x": 64,
+      "anchor_y": 128,
+      "scale": 1.0,
+      "clips": {
+        "Idle": {
+          "frames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6
+          ],
+          "cell_w": 128,
+          "cell_h": 128,
+          "anchor_x": 64,
+          "anchor_y": 128
+        },
+        "Walk": {
+          "frames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10
+          ],
+          "cell_w": 128,
+          "cell_h": 128,
+          "anchor_x": 64,
+          "anchor_y": 128
+        },
+        "Run": {
+          "frames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10
+          ],
+          "cell_w": 128,
+          "cell_h": 128,
+          "anchor_x": 64,
+          "anchor_y": 128
+        },
+        "Attack": {
+          "frames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "cell_w": 128,
+          "cell_h": 128,
+          "anchor_x": 64,
+          "anchor_y": 128
+        },
+        "Hurt": {
+          "frames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "cell_w": 128,
+          "cell_h": 128,
+          "anchor_x": 64,
+          "anchor_y": 128
+        },
+        "Dead": {
+          "frames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "cell_w": 128,
+          "cell_h": 128,
+          "anchor_x": 64,
+          "anchor_y": 128
+        }
+      }
+    },
+    "drone": {
+      "cell_w": 128,
+      "cell_h": 128,
+      "anchor_x": 64,
+      "anchor_y": 76,
+      "scale": 1.15,
+      "clips": {
+        "Idle": {
+          "frames": [
+            0
+          ],
+          "cell_w": 128,
+          "cell_h": 128,
+          "anchor_x": 64,
+          "anchor_y": 76
+        },
+        "Walk": {
+          "frames": [
+            0
+          ],
+          "cell_w": 128,
+          "cell_h": 128,
+          "anchor_x": 64,
+          "anchor_y": 76
+        },
+        "Attack": {
+          "frames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "cell_w": 128,
+          "cell_h": 128,
+          "anchor_x": 64,
+          "anchor_y": 76
+        },
+        "Hurt": {
+          "frames": [
+            0,
+            1,
+            2
+          ],
+          "cell_w": 128,
+          "cell_h": 128,
+          "anchor_x": 64,
+          "anchor_y": 76
+        },
+        "Dead": {
+          "frames": [
+            1,
+            2,
+            3,
+            4
+          ],
+          "cell_w": 128,
+          "cell_h": 128,
+          "anchor_x": 64,
+          "anchor_y": 76
+        }
+      }
+    },
+    "brute": {
+      "cell_w": 256,
+      "cell_h": 256,
+      "anchor_x": 128,
+      "anchor_y": 180,
+      "scale": 0.65,
+      "clips": {
+        "Idle": {
+          "frames": [
+            0,
+            1,
+            2
+          ],
+          "cell_w": 256,
+          "cell_h": 256,
+          "anchor_x": 128,
+          "anchor_y": 180
+        },
+        "Walk": {
+          "frames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "cell_w": 256,
+          "cell_h": 256,
+          "anchor_x": 128,
+          "anchor_y": 181
+        },
+        "Attack": {
+          "frames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "cell_w": 256,
+          "cell_h": 256,
+          "anchor_x": 128,
+          "anchor_y": 186
+        },
+        "Hurt": {
+          "frames": [
+            0,
+            1,
+            2
+          ],
+          "cell_w": 256,
+          "cell_h": 256,
+          "anchor_x": 128,
+          "anchor_y": 180
+        },
+        "Dead": {
+          "frames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "cell_w": 256,
+          "cell_h": 256,
+          "anchor_x": 128,
+          "anchor_y": 184
+        }
+      }
+    },
+    "caster": {
+      "cell_w": 128,
+      "cell_h": 128,
+      "anchor_x": 64,
+      "anchor_y": 128,
+      "scale": 1.05,
+      "clips": {
+        "Idle": {
+          "frames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "cell_w": 128,
+          "cell_h": 128,
+          "anchor_x": 64,
+          "anchor_y": 128
+        },
+        "Walk": {
+          "frames": [
+            2,
+            3
+          ],
+          "cell_w": 128,
+          "cell_h": 128,
+          "anchor_x": 64,
+          "anchor_y": 128
+        },
+        "Attack": {
+          "frames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8
+          ],
+          "cell_w": 128,
+          "cell_h": 128,
+          "anchor_x": 64,
+          "anchor_y": 128
+        },
+        "Hurt": {
+          "frames": [
+            0
+          ],
+          "cell_w": 128,
+          "cell_h": 128,
+          "anchor_x": 64,
+          "anchor_y": 128
+        },
+        "Dead": {
+          "frames": [
+            0
+          ],
+          "cell_w": 128,
+          "cell_h": 128,
+          "anchor_x": 64,
+          "anchor_y": 128
+        }
+      }
+    },
+    "boss_0": {
+      "cell_w": 256,
+      "cell_h": 256,
+      "anchor_x": 128,
+      "anchor_y": 207,
+      "scale": 1.0,
+      "clips": {
+        "Idle": {
+          "frames": [
+            0,
+            1,
+            2
+          ],
+          "cell_w": 256,
+          "cell_h": 256,
+          "anchor_x": 128,
+          "anchor_y": 207
+        },
+        "Walk": {
+          "frames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "cell_w": 256,
+          "cell_h": 256,
+          "anchor_x": 128,
+          "anchor_y": 207
+        },
+        "Attack": {
+          "frames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "cell_w": 256,
+          "cell_h": 256,
+          "anchor_x": 128,
+          "anchor_y": 207
+        },
+        "Anger": {
+          "frames": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
+          "cell_w": 256,
+          "cell_h": 256,
+          "anchor_x": 128,
+          "anchor_y": 207
+        },
+        "Hurt": {
+          "frames": [
+            0,
+            1
+          ],
+          "cell_w": 256,
+          "cell_h": 256,
+          "anchor_x": 128,
+          "anchor_y": 207
+        },
+        "Dead": {
+          "frames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "cell_w": 256,
+          "cell_h": 256,
+          "anchor_x": 128,
+          "anchor_y": 210
+        }
+      }
+    },
+    "boss_1": {
+      "cell_w": 256,
+      "cell_h": 256,
+      "anchor_x": 128,
+      "anchor_y": 206,
+      "scale": 1.0,
+      "clips": {
+        "Idle": {
+          "frames": [
+            0,
+            1,
+            2
+          ],
+          "cell_w": 256,
+          "cell_h": 256,
+          "anchor_x": 128,
+          "anchor_y": 206
+        },
+        "Walk": {
+          "frames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "cell_w": 256,
+          "cell_h": 256,
+          "anchor_x": 128,
+          "anchor_y": 206
+        },
+        "Attack": {
+          "frames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "cell_w": 256,
+          "cell_h": 256,
+          "anchor_x": 128,
+          "anchor_y": 207
+        },
+        "Anger": {
+          "frames": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
+          "cell_w": 256,
+          "cell_h": 256,
+          "anchor_x": 128,
+          "anchor_y": 208
+        },
+        "Hurt": {
+          "frames": [
+            0,
+            1
+          ],
+          "cell_w": 256,
+          "cell_h": 256,
+          "anchor_x": 128,
+          "anchor_y": 206
+        },
+        "Dead": {
+          "frames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "cell_w": 256,
+          "cell_h": 256,
+          "anchor_x": 128,
+          "anchor_y": 210
+        }
+      }
+    },
+    "boss_2": {
+      "cell_w": 256,
+      "cell_h": 256,
+      "anchor_x": 128,
+      "anchor_y": 192,
+      "scale": 1.0,
+      "clips": {
+        "Idle": {
+          "frames": [
+            0,
+            1,
+            2
+          ],
+          "cell_w": 256,
+          "cell_h": 256,
+          "anchor_x": 128,
+          "anchor_y": 192
+        },
+        "Walk": {
+          "frames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "cell_w": 256,
+          "cell_h": 256,
+          "anchor_x": 128,
+          "anchor_y": 192
+        },
+        "Attack": {
+          "frames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "cell_w": 256,
+          "cell_h": 256,
+          "anchor_x": 128,
+          "anchor_y": 192
+        },
+        "Anger": {
+          "frames": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
+          "cell_w": 256,
+          "cell_h": 256,
+          "anchor_x": 128,
+          "anchor_y": 192
+        },
+        "Hurt": {
+          "frames": [
+            0,
+            1
+          ],
+          "cell_w": 256,
+          "cell_h": 256,
+          "anchor_x": 128,
+          "anchor_y": 193
+        },
+        "Dead": {
+          "frames": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "cell_w": 256,
+          "cell_h": 256,
+          "anchor_x": 128,
+          "anchor_y": 193
+        }
+      }
+    }
+  },
+  "stages": {
+    "0": {
+      "name": "Verdant Ruins",
+      "tile_size": 32,
+      "tiles": {
+        "top": "res://assets/private/stages/stage_0/tile_top.png",
+        "fill": "res://assets/private/stages/stage_0/tile_fill.png",
+        "plat": "res://assets/private/stages/stage_0/tile_plat.png"
+      },
+      "bg": [
+        "res://assets/private/stages/stage_0/bg_sky.png",
+        "res://assets/private/stages/stage_0/bg_clouds.png",
+        "res://assets/private/stages/stage_0/bg_far.png",
+        "res://assets/private/stages/stage_0/bg_mid.png"
+      ],
+      "portal": "res://assets/private/stages/stage_0/portal.png",
+      "hazard": "res://assets/private/stages/stage_0/hazard.png",
+      "checkpoint": "res://assets/private/stages/stage_0/checkpoint.png"
+    },
+    "1": {
+      "name": "Mountain Pass",
+      "tile_size": 64,
+      "tiles": {
+        "top": "res://assets/private/stages/stage_1/tile_top.png",
+        "fill": "res://assets/private/stages/stage_1/tile_fill.png",
+        "plat": "res://assets/private/stages/stage_1/tile_plat.png"
+      },
+      "bg": [
+        "res://assets/private/stages/stage_1/bg_sky.png",
+        "res://assets/private/stages/stage_1/bg_clouds.png",
+        "res://assets/private/stages/stage_1/bg_far.png",
+        "res://assets/private/stages/stage_1/bg_mid.png"
+      ],
+      "portal": "res://assets/private/stages/stage_1/portal.png",
+      "hazard": "res://assets/private/stages/stage_1/hazard.png",
+      "checkpoint": "res://assets/private/stages/stage_1/checkpoint.png"
+    },
+    "2": {
+      "name": "Catacomb Depths",
+      "tile_size": 64,
+      "tiles": {
+        "top": "res://assets/private/stages/stage_2/tile_top.png",
+        "fill": "res://assets/private/stages/stage_2/tile_fill.png",
+        "plat": "res://assets/private/stages/stage_2/tile_plat.png"
+      },
+      "bg": [
+        "res://assets/private/stages/stage_2/bg_sky.png",
+        "res://assets/private/stages/stage_2/bg_clouds.png",
+        "res://assets/private/stages/stage_2/bg_far.png",
+        "res://assets/private/stages/stage_2/bg_mid.png"
+      ],
+      "portal": "res://assets/private/stages/stage_2/portal.png",
+      "hazard": "res://assets/private/stages/stage_2/hazard.png",
+      "checkpoint": "res://assets/private/stages/stage_2/checkpoint.png"
+    },
+    "3": {
+      "name": "Ember Citadel",
+      "tile_size": 64,
+      "tiles": {
+        "top": "res://assets/private/stages/stage_3/tile_top.png",
+        "fill": "res://assets/private/stages/stage_3/tile_fill.png",
+        "plat": "res://assets/private/stages/stage_3/tile_plat.png"
+      },
+      "bg": [
+        "res://assets/private/stages/stage_3/bg_sky.png",
+        "res://assets/private/stages/stage_3/bg_clouds.png",
+        "res://assets/private/stages/stage_3/bg_far.png",
+        "res://assets/private/stages/stage_3/bg_mid.png"
+      ],
+      "portal": "res://assets/private/stages/stage_3/portal.png",
+      "hazard": "res://assets/private/stages/stage_3/hazard.png",
+      "checkpoint": "res://assets/private/stages/stage_3/checkpoint.png",
+      "lamp": "res://assets/private/stages/stage_3/lamp.png"
+    }
+  }
 }
