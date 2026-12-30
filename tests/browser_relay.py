@@ -116,7 +116,7 @@ def run(lobby=False, url=None):
    wait_until(lambda:all(page.evaluate('EmberCoreWeb.diagnostics().views[0].actors===2') for page in [host,guest]))
    control.call('Target.activateTarget',{'targetId':pages[1][0]});guest.click(800,420)
    key(guest,'d','KeyD',68)
-   wait_until(lambda:guest.evaluate('EmberCoreWeb.diagnostics().views[0].guestX>=640000'),8)
+   wait_until(lambda:guest.evaluate('EmberCoreWeb.diagnostics().views[0].guestX>=665000'),8)
    key(guest,'d','KeyD',68,False);guest.click(800,420);key(guest,'f','KeyF',70)
    wait_until(lambda:all(page.evaluate('EmberCoreWeb.diagnostics().views[0].hp<12') for page in [host,guest]),5)
    key(guest,'f','KeyF',70,False)
