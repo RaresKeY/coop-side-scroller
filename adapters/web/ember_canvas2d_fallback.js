@@ -336,7 +336,7 @@
         const last = tr[tr.length - 1];
         if (last) {
           const w = WEAPONS[last.wid] || WEAPONS[0];
-          impacts.push({ x: last.x, y: last.y, color: w[4][2], ring: w[4][0], age: 0, life: 0.36 });
+          impacts.push({ x: last.x, y: last.y, color: w[3][2], ring: w[3][0], age: 0, life: 0.36 });
           if (impacts.length > 12) impacts.shift();
         }
         projTrails.delete(id);
@@ -631,7 +631,7 @@
     for (const [id, tr] of projTrails.entries()) {
       if (tr.length < 2) continue;
       const w = WEAPONS[tr[0].wid] || WEAPONS[0];
-      ctx.strokeStyle = w[4][2];
+      ctx.strokeStyle = w[3][2];
       ctx.lineWidth = lowFlash ? 2 : 4;
       ctx.globalAlpha = lowFlash ? 0.45 : 0.7;
       ctx.beginPath();
@@ -642,11 +642,11 @@
     }
     for (const pr of lastProjectiles) {
       const w = WEAPONS[pr.weaponId] || WEAPONS[0];
-      ctx.fillStyle = w[4][4];
+      ctx.fillStyle = w[3][4];
       ctx.globalAlpha = lowFlash ? 0.28 : 0.42;
       ctx.beginPath(); ctx.arc(pr.x, pr.y, pr.r * 2.4, 0, Math.PI * 2); ctx.fill();
       ctx.globalAlpha = 1;
-      ctx.fillStyle = w[4][0];
+      ctx.fillStyle = w[3][0];
       ctx.beginPath(); ctx.arc(pr.x, pr.y, pr.r, 0, Math.PI * 2); ctx.fill();
     }
 
@@ -716,7 +716,7 @@
     if (dom.weaponLabel) dom.weaponLabel.textContent = `#${String(w[0]).padStart(2, '0')} ${w[1]}`;
     if (dom.weaponSwatches) {
       dom.weaponSwatches.innerHTML = '';
-      for (const c of w[4]) dom.weaponSwatches.append(el('span', { style: { background: c } }));
+      for (const c of w[3]) dom.weaponSwatches.append(el('span', { style: { background: c } }));
     }
     const st = STAGES[stageIndex] || STAGES[0];
     if (dom.stageName) dom.stageName.textContent = st.name;
@@ -965,7 +965,7 @@
       }, [
         el('div', { style: { fontSize: '12px', fontWeight: '700' }, text: `#${String(w[0]).padStart(2, '0')} ${w[1]}` }),
         el('div', { style: { fontSize: '10px', color: '#b8aa92', marginTop: '2px' }, text: w[2] }),
-        el('div', { className: 'ec-swatches' }, w[4].map((c) => el('span', { style: { background: c } }))),
+        el('div', { className: 'ec-swatches' }, w[3].map((c) => el('span', { style: { background: c } }))),
       ]));
     }
   }
