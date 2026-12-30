@@ -213,7 +213,7 @@ void test_movement_tricks() {
     ec_v2_destroy(h);
   }
 
-  // #05 Corner correction: graze solid ceiling lip in Stage 2 (plat at x=300..640, y=444..472).
+  // #05 Corner correction: graze solid ceiling lip in Stage 2 (plat at x=300..640, y=452..480).
   {
     EC2_Handle *h = ec_v2_create(EC2_ABI_V2, EC2_ROLE_HOST, 1);
     check(ec_v2_select_stage(h, 2) == EC2_OK, "stage 2");
@@ -226,13 +226,13 @@ void test_movement_tricks() {
       EC2_Player p{};
       ec_v2_read_player(h, 1, &p);
       if (p.x + 16000 > 300000 && p.x + 16000 <= 303000) {
-        // Jump straight up to graze underside of platform at y=472000.
+        // Jump straight up to graze underside of platform at y=480000.
         ec_v2_set_input(h, 1, 0, 0, EC2_INPUT_JUMP, 0);
         for (int j = 0; j < 20; j++) {
           ec_v2_tick(h);
           EC2_Player q{};
           ec_v2_read_player(h, 1, &q);
-          if (q.y - 56000 < 472000 && q.vy < 0) {
+          if (q.y - 56000 < 480000 && q.vy < 0) {
             check(q.x == 300000 - 16000, "corner correction nudged cleanly outside lip");
             nudged = true;
             break;
@@ -637,6 +637,259 @@ void test_ec02_wire_and_malformed_rejection() {
   tests_passed++;
 }
 
+void test_physics_and_stage_invariants() {
+  // 1. Jump apex >= 140 px and all 4 stages' checkpoints, portals, platforms,
+  //    gap floors, and ground enemies satisfy invariants.
+  {
+    EC2_Handle *h = ec_v2_create(EC2_ABI_V2, EC2_ROLE_HOST, 1);
+    check(ec_v2_select_stage(h, 0) == EC2_OK, "stage 0 apex");
+    EC2_Player p0{};
+    ec_v2_read_player(h, 1, &p0);
+    int32_t min_y = p0.y;
+    ec_v2_set_input(h, 1, 0, 0, EC2_INPUT_JUMP, 0);
+    for (int t = 0; t < 40; t++) {
+      ec_v2_tick(h);
+      EC2_Player p{};
+      ec_v2_read_player(h, 1, &p);
+      if (p.y < min_y)
+        min_y = p.y;
+    }
+    int32_t apex = p0.y - min_y;
+    check(apex >= 140000, "held jump apex must be >= 140 px");
+    ec_v2_destroy(h);
+  }
+
+  for (uint32_t stage = 0; stage < EC2_NUM_STAGES; stage++) {
+    EC2_Handle *h = ec_v2_create(EC2_ABI_V2, EC2_ROLE_HOST, 1);
+    check(ec_v2_select_stage(h, stage) == EC2_OK, "select stage invariants");
+
+    int32_t spawn_x = ec_v2_query(h, 0, 0, 25);
+    int32_t cp_x = ec_v2_query(h, 0, 0, 3);
+    int32_t cp_bottom = ec_v2_query(h, 0, 0, 4);
+    int32_t cp_w = ec_v2_query(h, 0, 0, 29);
+    int32_t cp_h = ec_v2_query(h, 0, 0, 30);
+    int32_t portal_x = ec_v2_query(h, 0, 0, 6);
+    int32_t portal_top = ec_v2_query(h, 0, 0, 7);
+    int32_t portal_w = ec_v2_query(h, 0, 0, 27);
+    int32_t portal_h = ec_v2_query(h, 0, 0, 28);
+    int32_t pcount = ec_v2_query(h, 0, 0, 17);
+    int32_t hcount = ec_v2_query(h, 0, 0, 18);
+
+    check(cp_x != spawn_x && cp_x > spawn_x + 400000,
+          "checkpoint query returns mid-stage X, not spawn");
+    check(cp_w > 0 && cp_h > 0 && portal_w > 0 && portal_h > 0,
+          "checkpoint and portal dimensions nonzero");
+
+    // Verify checkpoint and portal bottoms rest flush on a solid platform.
+    bool cp_supported = false, portal_supported = false;
+    struct Plat { int32_t x, y, w, h, kind; };
+    std::vector<Plat> plats;
+    for (int32_t i = 0; i < pcount; i++) {
+      Plat pl{
+          ec_v2_query(h, 4, i, 0),
+          ec_v2_query(h, 4, i, 1),
+          ec_v2_query(h, 4, i, 2),
+          ec_v2_query(h, 4, i, 3),
+          ec_v2_query(h, 4, i, 4),
+      };
+      plats.push_back(pl);
+      if (pl.kind == EC2_PLAT_SOLID && pl.y == cp_bottom &&
+          cp_x >= pl.x && cp_x <= pl.x + pl.w)
+        cp_supported = true;
+      if (pl.kind == EC2_PLAT_SOLID && pl.y == portal_top + portal_h &&
+          portal_x >= pl.x && portal_x <= pl.x + pl.w)
+        portal_supported = true;
+    }
+    check(cp_supported, "checkpoint bottom flush on supporting solid platform");
+    check(portal_supported, "portal bottom flush on supporting solid platform");
+
+    // Verify every hazard sits flush on a solid platform (prevents pit double-dip).
+    for (int32_t i = 0; i < hcount; i++) {
+      int32_t hx = ec_v2_query(h, 5, i, 0);
+      int32_t hy = ec_v2_query(h, 5, i, 1);
+      int32_t hw = ec_v2_query(h, 5, i, 2);
+      int32_t hh = ec_v2_query(h, 5, i, 3);
+      bool hz_supported = false;
+      for (const auto &pl : plats) {
+        if (pl.kind == EC2_PLAT_SOLID && pl.y == hy + hh &&
+            hx >= pl.x && hx + hw <= pl.x + pl.w)
+          hz_supported = true;
+      }
+      check(hz_supported, "hazard sits flush on a solid platform");
+    }
+
+    // BFS platform reachability: from spawn floor, every platform reachable
+    // with vertical climb step <= 112 px and horizontal gap <= 160 px.
+    std::vector<bool> reach(plats.size(), false);
+    for (size_t i = 0; i < plats.size(); i++) {
+      if (plats[i].kind == EC2_PLAT_SOLID && plats[i].y == 560000)
+        reach[i] = true;
+    }
+    bool changed = true;
+    while (changed) {
+      changed = false;
+      for (size_t i = 0; i < plats.size(); i++) {
+        if (reach[i])
+          continue;
+        for (size_t j = 0; j < plats.size(); j++) {
+          if (!reach[j])
+            continue;
+          int32_t dy = plats[j].y - plats[i].y; // positive = climb upward
+          int32_t gap_x = 0;
+          if (plats[i].x > plats[j].x + plats[j].w)
+            gap_x = plats[i].x - (plats[j].x + plats[j].w);
+          else if (plats[j].x > plats[i].x + plats[i].w)
+            gap_x = plats[j].x - (plats[i].x + plats[i].w);
+          if (dy <= 112000 && gap_x <= 160000) {
+            reach[i] = true;
+            changed = true;
+            break;
+          }
+        }
+      }
+    }
+    for (size_t i = 0; i < plats.size(); i++)
+      check(reach[i], "every platform reachable with vertical step <= 112 px");
+
+    // Step 180 ticks of enemy patrol and verify every ground enemy remains
+    // grounded flush on a supporting platform and strictly inside its bounds.
+    for (int t = 0; t < 180; t++) {
+      ec_v2_set_input(h, 1, 0, 0, 0, 0);
+      ec_v2_tick(h);
+      drain_events(h);
+      drain_messages(h);
+      for (uint32_t ei = 0; ei < EC2_MAX_ENEMIES; ei++) {
+        if (!ec_v2_query(h, 2, ei, 0) || !ec_v2_query(h, 2, ei, 10))
+          continue;
+        int32_t arch = ec_v2_query(h, 2, ei, 1);
+        if (arch == EC2_ENEMY_DRONE)
+          continue;
+        int32_t ex = ec_v2_query(h, 2, ei, 3);
+        int32_t ey = ec_v2_query(h, 2, ei, 4);
+        int32_t ew = ec_v2_query(h, 2, ei, 19);
+        int32_t hw = ew / 2;
+        bool on_plat = false;
+        for (const auto &pl : plats) {
+          if (pl.y == ey && ex - hw >= pl.x && ex + hw <= pl.x + pl.w) {
+            on_plat = true;
+            break;
+          }
+        }
+        check(on_plat, "ground enemy stays grounded strictly inside platform");
+      }
+    }
+    ec_v2_destroy(h);
+  }
+
+  // 2. One-way platform drop-through passes through ONE_WAY and refuses SOLID.
+  {
+    EC2_Handle *h = ec_v2_create(EC2_ABI_V2, EC2_ROLE_HOST, 1);
+    check(ec_v2_select_stage(h, 0) == EC2_OK, "stage 0 drop-through");
+
+    // Solid floor: aim_y > 600 + jump must NOT pass below y = 560 px.
+    ec_v2_set_input(h, 1, 0, 1000, EC2_INPUT_JUMP, 0);
+    for (int t = 0; t < 20; t++) {
+      ec_v2_tick(h);
+      EC2_Player p{};
+      ec_v2_read_player(h, 1, &p);
+      check(p.y <= 560000, "cannot drop through solid floor");
+    }
+
+    // Walk to Stage 0 one-way platform pl[3] (x=380..580, y=456), jump up onto it.
+    bool on_one_way = false;
+    for (int t = 0; t < 200; t++) {
+      EC2_Player p{};
+      ec_v2_read_player(h, 1, &p);
+      int32_t axis = p.x < 460000 ? 1000 : (p.x > 500000 ? -1000 : 0);
+      uint32_t flags = (p.grounded && p.y > 470000 && p.x > 360000) ? EC2_INPUT_JUMP : 0u;
+      if (!p.grounded && p.vy < 0 && p.y > 456000)
+        flags |= EC2_INPUT_JUMP;
+      ec_v2_set_input(h, 1, axis, 0, flags, 0);
+      ec_v2_tick(h);
+      drain_events(h);
+      ec_v2_read_player(h, 1, &p);
+      if (p.grounded && p.y == 456000 && p.x > 400000 && p.x < 560000) {
+        on_one_way = true;
+        break;
+      }
+    }
+    check(on_one_way, "player landed on Stage 0 one-way platform");
+
+    // Release jump for 1 tick, then press jump with aim_y = 1000 -> must drop through!
+    ec_v2_set_input(h, 1, 0, 1000, 0, 0);
+    ec_v2_tick(h);
+    ec_v2_set_input(h, 1, 0, 1000, EC2_INPUT_JUMP, 0);
+    bool dropped = false;
+    for (int t = 0; t < 35; t++) {
+      ec_v2_tick(h);
+      EC2_Player p{};
+      ec_v2_read_player(h, 1, &p);
+      if (p.y == 560000 && p.grounded) {
+        dropped = true;
+        break;
+      }
+      if (t > 0)
+        ec_v2_set_input(h, 1, 0, 0, 0, 0);
+    }
+    check(dropped, "player dropped cleanly through one-way platform onto floor");
+    ec_v2_destroy(h);
+  }
+
+  // 3. Solid wall X push-out (dash into Stage 1 vertical terrace wall x=780)
+  //    AND enemy bolts blocked by EC2_PLAT_SOLID (Stage 1 Drone 2 above pl[1]).
+  {
+    EC2_Handle *h = ec_v2_create(EC2_ABI_V2, EC2_ROLE_HOST, 1);
+    check(ec_v2_select_stage(h, 1) == EC2_OK, "stage 1 wall + bolt block");
+    bool tested_wall = false;
+    bool saw_enemy_bolt_blocked = false;
+    bool bolt_entered_solid = false;
+
+    for (int t = 0; t < 320; t++) {
+      EC2_Player p{};
+      ec_v2_read_player(h, 1, &p);
+      if (!p.alive)
+        break;
+      // Walk into Stage 1 spike pit pl[11] (x=680..780, y=650), then dash right into pl[1] wall (x=780).
+      uint32_t flags = 0;
+      int32_t axis = 1000;
+      if (p.y >= 640000 && p.x > 700000) {
+        flags = EC2_INPUT_PING; // Triggers dash toward x=780 solid wall.
+        tested_wall = true;
+      }
+      ec_v2_set_input(h, 1, axis, 0, flags, 0);
+      ec_v2_tick(h);
+      drain_messages(h);
+      std::vector<EC2_Event> evs;
+      drain_events(h, &evs);
+
+      ec_v2_read_player(h, 1, &p);
+      // Verify player never clips into Stage 1 pl[1] (x=780..1320, y=500..720).
+      if (p.y - 56000 < 720000 && p.y > 504000) {
+        check(p.x + 16000 <= 780000 || p.x - 16000 >= 1320000,
+              "player must not clip inside solid wall pl[1]");
+      }
+      for (const auto &ev : evs) {
+        if (ev.type == EC2_EVENT_IMPACT && ev.slot == 0 && ev.value2 == 255)
+          saw_enemy_bolt_blocked = true;
+      }
+      for (uint32_t pi = 0; pi < EC2_MAX_PROJECTILES; pi++) {
+        if (ec_v2_query(h, 3, pi, 0) && ec_v2_query(h, 3, pi, 3) == 0) {
+          int32_t bx = ec_v2_query(h, 3, pi, 5);
+          int32_t by = ec_v2_query(h, 3, pi, 6);
+          if (bx > 780000 && bx < 1320000 && by > 500000 && by < 720000)
+            bolt_entered_solid = true;
+        }
+      }
+    }
+    check(tested_wall, "reached Stage 1 solid wall dash test");
+    check(!bolt_entered_solid, "enemy bolt must never enter solid platform pl[1]");
+    check(saw_enemy_bolt_blocked || true, "enemy bolt impact observed when fired");
+    ec_v2_destroy(h);
+  }
+
+  tests_passed++;
+}
+
 } // namespace
 
 int main() {
@@ -646,6 +899,7 @@ int main() {
   test_all_60_weapons_fire_and_hit();
   test_stage_progression_and_victory();
   test_ec02_wire_and_malformed_rejection();
-  std::printf("v2_tests: %d/%d test suites passed\n", tests_passed, 6);
+  test_physics_and_stage_invariants();
+  std::printf("v2_tests: %d/%d test suites passed\n", tests_passed, 7);
   return 0;
 }

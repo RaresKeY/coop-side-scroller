@@ -12,8 +12,9 @@ constexpr uint32_t INPUT_QUEUE = 8;
 constexpr int32_t PLAYER_HW = 16000;        // 16 ref px half-width
 constexpr int32_t PLAYER_H = 56000;         // 56 ref px height
 constexpr int32_t PLAYER_MAX_SPEED = 4200;  // 252 px/s
-constexpr int32_t PLAYER_JUMP_VY = -9600;   // reaches ~95 px apex
+constexpr int32_t PLAYER_JUMP_VY = -11600;  // reaches ~147 px apex
 constexpr int32_t PLAYER_JUMP_CUT = -2400;  // trick #03 clamp
+constexpr int32_t DROP_THROUGH_TICKS = 10;  // clears one-way platform without double-drop
 constexpr int32_t GRAVITY_RISE = 440;
 constexpr int32_t GRAVITY_FALL = 640;
 constexpr int32_t MAX_FALL_VY = 14000;
@@ -300,7 +301,7 @@ constexpr StageDef STAGES[EC2_NUM_STAGES] = {
     {160000, 560000,
      1600000, 480000, 48000, 80000,
      3040000, 460000, 64000, 100000,
-     11, 2, 9,
+     12, 2, 9,
      {
          {0, 560000, 920000, 160000, EC2_PLAT_SOLID},
          {1020000, 560000, 760000, 160000, EC2_PLAT_SOLID},
@@ -311,12 +312,13 @@ constexpr StageDef STAGES[EC2_NUM_STAGES] = {
          {1420000, 396000, 200000, 24000, EC2_PLAT_ONE_WAY},
          {1980000, 452000, 220000, 24000, EC2_PLAT_ONE_WAY},
          {2320000, 384000, 220000, 24000, EC2_PLAT_ONE_WAY},
-         {2640000, 444000, 180000, 24000, EC2_PLAT_ONE_WAY},
+         {2640000, 452000, 180000, 24000, EC2_PLAT_ONE_WAY},
          {920000, 640000, 100000, 80000, EC2_PLAT_SOLID},
+         {1780000, 640000, 80000, 80000, EC2_PLAT_SOLID},
      },
      {
          {920000, 616000, 100000, 24000, EC2_HAZ_SPIKES, 16, 0, 0, 0},
-         {1780000, 640000, 80000, 80000, EC2_HAZ_ACID, 18, 0, 0, 0},
+         {1780000, 616000, 80000, 24000, EC2_HAZ_ACID, 18, 0, 0, 0},
      },
      {
          {EC2_ENEMY_WALKER, 0, 560000, 560000, 420000, 860000},
@@ -333,7 +335,7 @@ constexpr StageDef STAGES[EC2_NUM_STAGES] = {
     {150000, 560000,
      1620000, 420000, 48000, 80000,
      3040000, 460000, 64000, 100000,
-     12, 3, 10,
+     14, 3, 10,
      {
          {0, 560000, 680000, 160000, EC2_PLAT_SOLID},
          {780000, 500000, 540000, 220000, EC2_PLAT_SOLID},
@@ -341,24 +343,26 @@ constexpr StageDef STAGES[EC2_NUM_STAGES] = {
          {2000000, 560000, 1200000, 160000, EC2_PLAT_SOLID},
          {340000, 460000, 220000, 24000, EC2_PLAT_ONE_WAY},
          {560000, 396000, 210000, 24000, EC2_PLAT_ONE_WAY},
-         {920000, 384000, 240000, 24000, EC2_PLAT_ONE_WAY},
+         {920000, 392000, 240000, 24000, EC2_PLAT_ONE_WAY},
          {1260000, 420000, 220000, 24000, EC2_PLAT_ONE_WAY},
-         {1620000, 356000, 220000, 24000, EC2_PLAT_ONE_WAY},
-         {2140000, 444000, 220000, 24000, EC2_PLAT_ONE_WAY},
+         {1600000, 390000, 240000, 24000, EC2_PLAT_ONE_WAY},
+         {2140000, 452000, 220000, 24000, EC2_PLAT_ONE_WAY},
          {2480000, 380000, 220000, 24000, EC2_PLAT_ONE_WAY},
          {680000, 650000, 100000, 70000, EC2_PLAT_SOLID},
+         {1320000, 608000, 100000, 112000, EC2_PLAT_SOLID},
+         {1900000, 640000, 100000, 80000, EC2_PLAT_SOLID},
      },
      {
          {680000, 626000, 100000, 24000, EC2_HAZ_SPIKES, 20, 0, 0, 0},
-         {1320000, 636000, 100000, 84000, EC2_HAZ_ACID, 22, 0, 0, 0},
-         {1900000, 636000, 100000, 84000, EC2_HAZ_SPIKES, 20, 0, 0, 0},
+         {1320000, 584000, 100000, 24000, EC2_HAZ_ACID, 22, 0, 0, 0},
+         {1900000, 616000, 100000, 24000, EC2_HAZ_SPIKES, 20, 0, 0, 0},
      },
      {
          {EC2_ENEMY_DRONE, 0, 520000, 330000, 380000, 740000},
          {EC2_ENEMY_FIRE_BRUTE, 0, 960000, 500000, 810000, 1280000},
          {EC2_ENEMY_DRONE, 0, 1140000, 290000, 960000, 1360000},
          {EC2_ENEMY_WALKER, 0, 1520000, 500000, 1440000, 1860000},
-         {EC2_ENEMY_FIRE_BRUTE, 0, 1740000, 500000, 1460000, 1880000},
+         {EC2_ENEMY_FIRE_BRUTE, 0, 1740000, 500000, 1460000, 1875000},
          {EC2_ENEMY_DRONE, 0, 1940000, 310000, 1760000, 2180000},
          {EC2_ENEMY_FIRE_BRUTE, 0, 2260000, 560000, 2040000, 2500000},
          {EC2_ENEMY_WALKER, 0, 2420000, 560000, 2060000, 2600000},
@@ -372,17 +376,17 @@ constexpr StageDef STAGES[EC2_NUM_STAGES] = {
      12, 4, 11,
      {
          {0, 560000, 3200000, 160000, EC2_PLAT_SOLID},
-         {300000, 444000, 340000, 28000, EC2_PLAT_SOLID},
+         {300000, 452000, 340000, 28000, EC2_PLAT_SOLID},
          {740000, 360000, 360000, 28000, EC2_PLAT_ONE_WAY},
-         {1180000, 444000, 320000, 28000, EC2_PLAT_SOLID},
+         {1180000, 452000, 320000, 28000, EC2_PLAT_SOLID},
          {1560000, 360000, 340000, 28000, EC2_PLAT_ONE_WAY},
-         {1980000, 444000, 320000, 28000, EC2_PLAT_SOLID},
+         {1980000, 452000, 320000, 28000, EC2_PLAT_SOLID},
          {2380000, 376000, 300000, 28000, EC2_PLAT_ONE_WAY},
          {440000, 280000, 240000, 24000, EC2_PLAT_ONE_WAY},
          {980000, 260000, 220000, 24000, EC2_PLAT_ONE_WAY},
          {1740000, 268000, 220000, 24000, EC2_PLAT_ONE_WAY},
          {2220000, 288000, 200000, 24000, EC2_PLAT_ONE_WAY},
-         {2720000, 428000, 200000, 24000, EC2_PLAT_ONE_WAY},
+         {2720000, 452000, 200000, 24000, EC2_PLAT_ONE_WAY},
      },
      {
          {520000, 532000, 96000, 28000, EC2_HAZ_TIMED_SPIKES, 22, 180, 75, 0},
@@ -394,11 +398,11 @@ constexpr StageDef STAGES[EC2_NUM_STAGES] = {
          {EC2_ENEMY_WALKER, 0, 480000, 560000, 300000, 780000},
          {EC2_ENEMY_NECROMANCER, 0, 880000, 360000, 760000, 1080000},
          {EC2_ENEMY_FIRE_BRUTE, 0, 1120000, 560000, 880000, 1400000},
-         {EC2_ENEMY_NECROMANCER, 0, 1340000, 444000, 1200000, 1480000},
+         {EC2_ENEMY_NECROMANCER, 0, 1340000, 452000, 1200000, 1480000},
          {EC2_ENEMY_WALKER, 0, 1520000, 560000, 1300000, 1780000},
          {EC2_ENEMY_DRONE, 0, 1720000, 240000, 1500000, 1980000},
          {EC2_ENEMY_FIRE_BRUTE, 0, 2060000, 560000, 1880000, 2320000},
-         {EC2_ENEMY_NECROMANCER, 0, 2140000, 444000, 2000000, 2280000},
+         {EC2_ENEMY_NECROMANCER, 0, 2140000, 452000, 2000000, 2280000},
          {EC2_ENEMY_WALKER, 0, 2380000, 560000, 2100000, 2560000},
          {EC2_ENEMY_NECROMANCER, 0, 2520000, 376000, 2400000, 2660000},
          {EC2_ENEMY_BOSS, 2, 2820000, 560000, 2460000, 2960000},
@@ -416,7 +420,7 @@ constexpr StageDef STAGES[EC2_NUM_STAGES] = {
          {1500000, 384000, 260000, 24000, EC2_PLAT_ONE_WAY},
          {1900000, 452000, 260000, 24000, EC2_PLAT_ONE_WAY},
          {2260000, 372000, 220000, 24000, EC2_PLAT_ONE_WAY},
-         {2580000, 432000, 220000, 24000, EC2_PLAT_ONE_WAY},
+         {2580000, 452000, 220000, 24000, EC2_PLAT_ONE_WAY},
          {2840000, 356000, 220000, 24000, EC2_PLAT_ONE_WAY},
          {920000, 292000, 220000, 24000, EC2_PLAT_ONE_WAY},
          {1740000, 292000, 220000, 24000, EC2_PLAT_ONE_WAY},
@@ -432,7 +436,7 @@ constexpr StageDef STAGES[EC2_NUM_STAGES] = {
          {EC2_ENEMY_WALKER, 0, 460000, 560000, 280000, 760000},
          {EC2_ENEMY_FIRE_BRUTE, 0, 760000, 560000, 560000, 980000},
          {EC2_ENEMY_DRONE, 0, 860000, 300000, 640000, 1080000},
-         {EC2_ENEMY_NECROMANCER, 0, 1200000, 452000, 1130000, 1340000},
+         {EC2_ENEMY_NECROMANCER, 0, 1200000, 452000, 1140000, 1340000},
          {EC2_ENEMY_WALKER, 0, 1380000, 560000, 1120000, 1580000},
          {EC2_ENEMY_FIRE_BRUTE, 0, 1800000, 560000, 1620000, 2040000},
          {EC2_ENEMY_DRONE, 0, 1980000, 280000, 1740000, 2180000},
@@ -440,7 +444,7 @@ constexpr StageDef STAGES[EC2_NUM_STAGES] = {
          {EC2_ENEMY_FIRE_BRUTE, 0, 2320000, 560000, 2080000, 2500000},
          {EC2_ENEMY_DRONE, 0, 2480000, 290000, 2240000, 2700000},
          {EC2_ENEMY_WALKER, 0, 2560000, 560000, 2320000, 2720000},
-         {EC2_ENEMY_NECROMANCER, 0, 2660000, 432000, 2590000, 2790000},
+         {EC2_ENEMY_NECROMANCER, 0, 2660000, 452000, 2600000, 2780000},
          {EC2_ENEMY_BOSS, 3, 2840000, 560000, 2440000, 2980000},
      }},
 };
@@ -455,6 +459,7 @@ struct PlayerState {
   int32_t safe_x, safe_y;
   uint32_t coyote_ticks;
   uint32_t jump_buffer_ticks;
+  uint32_t drop_through_ticks;
   uint32_t jump_cut_used;
   uint32_t held_jump;
   uint32_t held_prev;
@@ -723,6 +728,23 @@ inline void load_stage_state(EC2_Handle *h, uint32_t stage_idx,
       e.patrol_max = sp.patrol_max;
       enemy_dims(sp.archetype, sp.boss_tier, e.width, e.height, e.max_hp,
                  e.poise_max);
+      if (e.archetype != EC2_ENEMY_DRONE) {
+        int32_t hw = e.width / 2;
+        for (uint32_t p = 0; p < st.platform_count; p++) {
+          const PlatformDef &pl = st.platforms[p];
+          if (abs_i32(pl.y - e.y) <= 4000 && e.x >= pl.x &&
+              e.x <= pl.x + pl.w && pl.w >= e.width) {
+            e.y = pl.y;
+            e.base_y = pl.y;
+            e.patrol_min = max_i32(e.patrol_min, pl.x + hw);
+            e.patrol_max = min_i32(e.patrol_max, pl.x + pl.w - hw);
+            if (e.patrol_min > e.patrol_max)
+              e.patrol_min = e.patrol_max = pl.x + pl.w / 2;
+            e.x = clamp_i32(e.x, e.patrol_min, e.patrol_max);
+            break;
+          }
+        }
+      }
       e.hp = e.max_hp;
       e.cooldown_ticks = 30 + (i % 4) * 15;
     }
@@ -779,6 +801,7 @@ inline void revive_defeated_players(EC2_Handle *h, uint32_t emit_event) {
       ps.p.animation = EC2_ANIM_IDLE;
       ps.coyote_ticks = 0;
       ps.jump_buffer_ticks = 0;
+      ps.drop_through_ticks = 0;
       ps.hurt_ticks = 0;
       revived++;
     }
@@ -1138,6 +1161,22 @@ inline void spawn_enemy_bolt(EC2_Handle *h, const EnemyState &e, int32_t tx,
              ENEMY_WEAPON_ID);
 }
 
+inline bool standing_on_only_one_way(const PlayerState &ps,
+                                      const StageDef &st) {
+  bool hit_one_way = false;
+  for (uint32_t i = 0; i < st.platform_count; i++) {
+    const PlatformDef &pl = st.platforms[i];
+    if (ps.p.x + PLAYER_HW <= pl.x || ps.p.x - PLAYER_HW >= pl.x + pl.w)
+      continue;
+    if (abs_i32(ps.p.y - pl.y) <= 4000) {
+      if (pl.kind == EC2_PLAT_SOLID)
+        return false;
+      hit_one_way = true;
+    }
+  }
+  return hit_one_way;
+}
+
 inline void resolve_player_movement(EC2_Handle *h, PlayerState &ps,
                                     const StageDef &st) {
   const int32_t old_x = ps.p.x;
@@ -1155,29 +1194,55 @@ inline void resolve_player_movement(EC2_Handle *h, PlayerState &ps,
         new_x = pl.x - PLAYER_HW;
       else if (old_x - PLAYER_HW >= pl.x + pl.w)
         new_x = pl.x + pl.w + PLAYER_HW;
+      else if (old_x < pl.x + pl.w / 2)
+        new_x = pl.x - PLAYER_HW;
+      else
+        new_x = pl.x + pl.w + PLAYER_HW;
     }
   }
-  ps.p.x = new_x;
+  ps.p.x = clamp_i32(new_x, PLAYER_HW, EC2_WORLD_WIDTH - PLAYER_HW);
 
   int32_t new_y = old_y + ps.p.vy;
   uint32_t landed = 0;
+  int32_t best_y = new_y;
 
-  // Swept vertical collision + trick #05 corner correction on upward lip graze.
+  // Downward landing (solid and one-way platforms); choose highest crossed surface.
   for (uint32_t i = 0; i < st.platform_count; i++) {
     const PlatformDef &pl = st.platforms[i];
     if (ps.p.x + PLAYER_HW <= pl.x || ps.p.x - PLAYER_HW >= pl.x + pl.w)
       continue;
-    // Downward landing (solid and one-way platforms).
     if (ps.p.vy >= 0 && old_y <= pl.y + 4000 && new_y >= pl.y) {
-      new_y = pl.y;
-      ps.p.vy = 0;
-      landed = 1;
-      break;
+      if (pl.kind == EC2_PLAT_ONE_WAY && ps.drop_through_ticks > 0)
+        continue;
+      if (!landed || pl.y < best_y) {
+        best_y = pl.y;
+        landed = 1;
+      }
     }
-    // Upward ceiling hit (solid platforms only).
-    if (pl.kind == EC2_PLAT_SOLID && ps.p.vy < 0 &&
-        old_y - PLAYER_H >= pl.y + pl.h - 4000 &&
-        new_y - PLAYER_H < pl.y + pl.h) {
+  }
+  if (landed) {
+    new_y = best_y;
+    ps.p.vy = 0;
+  } else if (ps.p.vy < 0) {
+    // Upward ceiling hit (solid platforms only) + trick #05 corner correction.
+    int32_t best_ceil_y = 0;
+    int32_t best_ceil_idx = -1;
+    for (uint32_t i = 0; i < st.platform_count; i++) {
+      const PlatformDef &pl = st.platforms[i];
+      if (pl.kind != EC2_PLAT_SOLID)
+        continue;
+      if (ps.p.x + PLAYER_HW <= pl.x || ps.p.x - PLAYER_HW >= pl.x + pl.w)
+        continue;
+      if (old_y - PLAYER_H >= pl.y + pl.h - 4000 &&
+          new_y - PLAYER_H < pl.y + pl.h) {
+        if (best_ceil_idx < 0 || pl.y + pl.h > best_ceil_y) {
+          best_ceil_y = pl.y + pl.h;
+          best_ceil_idx = static_cast<int32_t>(i);
+        }
+      }
+    }
+    if (best_ceil_idx >= 0) {
+      const PlatformDef &pl = st.platforms[best_ceil_idx];
       int32_t left_over = (ps.p.x + PLAYER_HW) - pl.x;
       int32_t right_over = (pl.x + pl.w) - (ps.p.x - PLAYER_HW);
       if (left_over > 0 && left_over <= CORNER_CORRECT_MAX) {
@@ -1188,7 +1253,6 @@ inline void resolve_player_movement(EC2_Handle *h, PlayerState &ps,
         new_y = pl.y + pl.h + PLAYER_H;
         ps.p.vy = 0;
       }
-      break;
     }
   }
 
@@ -1245,6 +1309,8 @@ inline void step_player(EC2_Handle *h, uint32_t idx, const InputState &in) {
     ps.p.ping_ticks--;
   if (ps.hurt_ticks > 0)
     ps.hurt_ticks--;
+  if (ps.drop_through_ticks > 0)
+    ps.drop_through_ticks--;
 
   // Weapon switching edges.
   uint32_t prev_w = (in.flags & EC2_INPUT_PREV_WEAPON) != 0;
@@ -1285,10 +1351,20 @@ inline void step_player(EC2_Handle *h, uint32_t idx, const InputState &in) {
     ps.p.vx = (ps.p.vx * 85) / 100;
   }
 
-  // Tricks #01 (coyote) + #02 (jump buffer) + #03 (variable jump height).
+  // Tricks #01 (coyote) + #02 (jump buffer) + #03 (variable jump height)
+  // + one-way platform drop-through (aim_y > 600 + jump edge).
   uint32_t jump_btn = (in.flags & EC2_INPUT_JUMP) != 0;
-  if (jump_btn && !ps.held_jump && ps.hurt_ticks == 0)
-    ps.jump_buffer_ticks = EC2_JUMP_BUFFER_TICKS;
+  if (jump_btn && !ps.held_jump && ps.hurt_ticks == 0) {
+    if (in.aim_y > 600 && ps.p.grounded && standing_on_only_one_way(ps, st)) {
+      ps.drop_through_ticks = DROP_THROUGH_TICKS;
+      ps.p.vy = 1000;
+      ps.p.grounded = 0;
+      ps.coyote_ticks = 0;
+      ps.jump_buffer_ticks = 0;
+    } else {
+      ps.jump_buffer_ticks = EC2_JUMP_BUFFER_TICKS;
+    }
+  }
   ps.held_jump = jump_btn;
 
   if (ps.jump_buffer_ticks > 0) {
@@ -1409,7 +1485,37 @@ inline void step_player(EC2_Handle *h, uint32_t idx, const InputState &in) {
   }
 }
 
-inline void step_enemy(EC2_Handle *h, uint32_t idx) {
+inline void apply_enemy_grounding(EnemyState &e, const StageDef &st) {
+  if (e.archetype == EC2_ENEMY_DRONE)
+    return;
+  int32_t old_y = e.y;
+  e.vy += GRAVITY_FALL;
+  if (e.vy > MAX_FALL_VY)
+    e.vy = MAX_FALL_VY;
+  int32_t new_y = old_y + e.vy;
+  int32_t best_y = new_y;
+  bool landed = false;
+  int32_t hw = e.width / 2;
+  for (uint32_t i = 0; i < st.platform_count; i++) {
+    const PlatformDef &pl = st.platforms[i];
+    if (e.x + hw <= pl.x || e.x - hw >= pl.x + pl.w)
+      continue;
+    if (e.vy >= 0 && old_y <= pl.y + 4000 && new_y >= pl.y) {
+      if (!landed || pl.y < best_y) {
+        best_y = pl.y;
+        landed = true;
+      }
+    }
+  }
+  if (landed) {
+    e.y = best_y;
+    e.vy = 0;
+  } else {
+    e.y = min_i32(new_y, EC2_WORLD_HEIGHT);
+  }
+}
+
+inline void step_enemy_fsm(EC2_Handle *h, uint32_t idx) {
   EnemyState &e = h->enemies[idx];
   if (!e.active || !e.alive)
     return;
@@ -1591,6 +1697,15 @@ inline void step_enemy(EC2_Handle *h, uint32_t idx) {
   }
 }
 
+inline void step_enemy(EC2_Handle *h, uint32_t idx) {
+  EnemyState &e = h->enemies[idx];
+  if (!e.active || !e.alive)
+    return;
+  step_enemy_fsm(h, idx);
+  if (e.active && e.alive)
+    apply_enemy_grounding(e, STAGES[h->stage_index]);
+}
+
 inline void step_projectile(EC2_Handle *h, uint32_t idx) {
   ProjectileState &pr = h->projs[idx];
   if (!pr.active)
@@ -1612,7 +1727,7 @@ inline void step_projectile(EC2_Handle *h, uint32_t idx) {
     return;
   }
 
-  // Enemy bolt collision vs players.
+  // Enemy bolt collision vs solid platforms & players.
   if (pr.owner_slot == 0) {
     pr.x += pr.vx;
     pr.y += pr.vy;
@@ -1620,6 +1735,19 @@ inline void step_projectile(EC2_Handle *h, uint32_t idx) {
         pr.y > EC2_WORLD_HEIGHT + 64000) {
       pr.active = 0;
       return;
+    }
+    for (uint32_t i = 0; i < st.platform_count; i++) {
+      const PlatformDef &pl = st.platforms[i];
+      if (pl.kind != EC2_PLAT_SOLID)
+        continue;
+      if (segment_hits_aabb(old_x, old_y, pr.x, pr.y,
+                            pl.x - pr.radius, pl.y - pr.radius,
+                            pl.w + pr.radius * 2, pl.h + pr.radius * 2)) {
+        push_event(h, EC2_EVENT_IMPACT, 0, static_cast<int32_t>(pr.proj_id),
+                   ENEMY_WEAPON_ID);
+        pr.active = 0;
+        return;
+      }
     }
     for (uint32_t p = 0; p < EC2_MAX_PLAYERS; p++) {
       const PlayerState &ps = h->players[p];
@@ -2553,8 +2681,8 @@ EC2_API int32_t ec_v2_query(EC2_Handle *handle, int32_t kind, int32_t index,
     case 0: return static_cast<int32_t>(handle->tick);
     case 1: return static_cast<int32_t>(handle->stage_index);
     case 2: return static_cast<int32_t>(handle->game_state);
-    case 3: return handle->checkpoint_x;
-    case 4: return handle->checkpoint_y;
+    case 3: return st.checkpoint_x;
+    case 4: return st.checkpoint_y + st.checkpoint_h;
     case 5: return static_cast<int32_t>(handle->checkpoint_reached);
     case 6: return st.portal_x;
     case 7: return st.portal_y;

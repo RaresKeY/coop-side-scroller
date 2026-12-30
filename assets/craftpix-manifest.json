@@ -5,13 +5,10 @@
   "character_archive_sha256": "916dd70f68500c04380356dfcce61ada8a81e334d626960f96b2b83221d4889d",
   "tiles_archive_sha256": "60f4a1a0a2af9755c5f2fb809815fcdd26bca67ce02857566d8761a15650aa07",
   "tiles_product": "https://craftpix.net/freebies/free-prototype-2d-platformer-32x32-pixel-tileset/",
-  "drone_archive_sha256": "2e64e8f967dd8ce41c3758c86a577b7216f2da8615ad5550b01f286a010aee71",
-  "necromancer_archive_sha256": "d6d125010f3f7507c9538a545e17a51a5067135944c455dcbcb47b9b72cacb5d",
-  "zombie_archive_sha256": "2f4e91990b0cc164dfd728253f6daa541628aae2eb8bf51a3fd2f126d242d57e",
   "fantasy_kit_product": "https://craftpix.net/product/fantasy-platformer-game-kit-pixel-art/",
   "fantasy_kit_archive_sha256": "c5e32b560233d9d40ffd2870c948d6838d335a85a9643072c44e28843d7c6bd1",
   "ui_archive_sha256": "8b670da644f1aa056e7e374e876eb100b7b284a2d3bdcbb129f43fe16dcefe71",
-  "operations": "Unchanged copies for Saber Fighter, prototype enemies, tiles, parallax backgrounds, and UI; lossless horizontal RGBA sprite-sheet packing for per-frame heroes/enemies/bosses/props; Death crop (64,46,192,174) for foot alignment. No PSDs or preview sheets.",
+  "operations": "Unchanged copies for legacy Saber Fighter, Tile_02, parallax backgrounds, and UI; lossless horizontal RGBA sprite-sheet packing with exact per-clip foot anchor_y for Knight/Mage/Rogue, Orc (walker), Flaming Skull (drone), Big Knight (brute), Imp (caster), and Boss1..3; tight solid-bbox cropping for 9-slice ground and 3-slice platform tiles; bottom-aligned trimmed strips for hazards (spikes, liquid, rotated upward flame vents), checkpoints, portals, lamps, and decorative grounded props. No PSDs or preview sheets.",
   "files": [
     {
       "source": "collections/Prototype Characters/assets/craftpix-net-949015-prototype-saber-fighter-pixel-sprite-sheet/Animations/Idle.png",
@@ -1028,232 +1025,490 @@
       "op": "copy"
     },
     {
-      "source": "collections/Prototype Characters/assets/craftpix-net-834564-prototype-zombie-sprite-sheet-pixel-art-pack/Animations/Idle.png",
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/mountain-monsters-pixel-art-pack/PNG/Orc/Idle1.png",
       "target": "assets/private/enemies/walker/Idle.png",
-      "sha256": "dfd297a24e08756b08003af7f54bfb89c0c9e8ce93af72306fe3fd2a82cdb5a6",
-      "op": "copy"
+      "sha256": "de19f65995af09469a379d63944fed7d5a3400cbd247d64b0bff38e605ccfef1",
+      "op": "pack_strip_crop"
     },
     {
-      "source": "collections/Prototype Characters/assets/craftpix-net-834564-prototype-zombie-sprite-sheet-pixel-art-pack/Animations/Walk.png",
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/mountain-monsters-pixel-art-pack/PNG/Orc/Idle2.png",
+      "target": "assets/private/enemies/walker/Idle.png",
+      "sha256": "6609196da7092670d7ba486807d73c212320580b7af2cc53c20aaaa7b637a7b4",
+      "op": "pack_strip_crop"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/mountain-monsters-pixel-art-pack/PNG/Orc/Idle3.png",
+      "target": "assets/private/enemies/walker/Idle.png",
+      "sha256": "be75df3c064bdc4bc5692405f7773a9c076b8c56045b8cbeba3ad3a1b097f9ea",
+      "op": "pack_strip_crop"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/mountain-monsters-pixel-art-pack/PNG/Orc/Walk1.png",
       "target": "assets/private/enemies/walker/Walk.png",
-      "sha256": "c7d8854d3b70fa6c3946dd0801fad26b8bf982b1384594723b6da9deb1ae2380",
-      "op": "copy"
+      "sha256": "9b106b9a4bc64fb3daf1e38d7a7eecab64dcbb2ae20ef0a4ef95a272c46c66e4",
+      "op": "pack_strip_crop"
     },
     {
-      "source": "collections/Prototype Characters/assets/craftpix-net-834564-prototype-zombie-sprite-sheet-pixel-art-pack/Animations/Run.png",
-      "target": "assets/private/enemies/walker/Run.png",
-      "sha256": "43292725f388828db0c43618992fe718040e9a5fdebfaf0782add3e9e1d4405c",
-      "op": "copy"
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/mountain-monsters-pixel-art-pack/PNG/Orc/Walk2.png",
+      "target": "assets/private/enemies/walker/Walk.png",
+      "sha256": "02adf360dee5d2aa06096a3ba8eb09ee8eebdceff7f28b18ce6f13fbe6016a7c",
+      "op": "pack_strip_crop"
     },
     {
-      "source": "collections/Prototype Characters/assets/craftpix-net-834564-prototype-zombie-sprite-sheet-pixel-art-pack/Animations/Attack 1.png",
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/mountain-monsters-pixel-art-pack/PNG/Orc/Walk3.png",
+      "target": "assets/private/enemies/walker/Walk.png",
+      "sha256": "89cf8fe9bb9c3cbc7bcbb9e749f83e66d31db5d004e6b8bdc27e037af661d764",
+      "op": "pack_strip_crop"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/mountain-monsters-pixel-art-pack/PNG/Orc/Walk4.png",
+      "target": "assets/private/enemies/walker/Walk.png",
+      "sha256": "b11190060731720c9d6227dc7fddb7c6c392e341125799f6e905952932d3848d",
+      "op": "pack_strip_crop"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/mountain-monsters-pixel-art-pack/PNG/Orc/Walk5.png",
+      "target": "assets/private/enemies/walker/Walk.png",
+      "sha256": "b1e49bba8d4ebae8c222b58e9a1721324dd9b64bd33e9d5e15059a87e245fc5c",
+      "op": "pack_strip_crop"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/mountain-monsters-pixel-art-pack/PNG/Orc/Walk6.png",
+      "target": "assets/private/enemies/walker/Walk.png",
+      "sha256": "84b0ed5381da8602980ca66d54c96182b96437087ec03c4e4e9e4019405a67c7",
+      "op": "pack_strip_crop"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/mountain-monsters-pixel-art-pack/PNG/Orc/Attack1.png",
       "target": "assets/private/enemies/walker/Attack.png",
-      "sha256": "99281d7e72809e8765cda74d2655250c855c9f15c2b5e3e96739cb01d428e0fb",
-      "op": "copy"
+      "sha256": "96899959dd17a2737edff1a0d6139c611b4c0f5267e6439c6b13cc767f13f5a4",
+      "op": "pack_strip_crop"
     },
     {
-      "source": "collections/Prototype Characters/assets/craftpix-net-834564-prototype-zombie-sprite-sheet-pixel-art-pack/Animations/Hurt.png",
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/mountain-monsters-pixel-art-pack/PNG/Orc/Attack2.png",
+      "target": "assets/private/enemies/walker/Attack.png",
+      "sha256": "881d2f2e4679a233fe0a3b8c452c5a082e2485075971c3745739c42ef6dd5eb3",
+      "op": "pack_strip_crop"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/mountain-monsters-pixel-art-pack/PNG/Orc/Attack3.png",
+      "target": "assets/private/enemies/walker/Attack.png",
+      "sha256": "ee914b6f5b1e4fbdee13eab557a5675ca636482443d4f29292fda779e77ddd9d",
+      "op": "pack_strip_crop"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/mountain-monsters-pixel-art-pack/PNG/Orc/Attack4.png",
+      "target": "assets/private/enemies/walker/Attack.png",
+      "sha256": "1acdedc28019c0d6a5eae05417a1f4552b9952892bee1a389cf77562ca7a4c5b",
+      "op": "pack_strip_crop"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/mountain-monsters-pixel-art-pack/PNG/Orc/Hurt1.png",
       "target": "assets/private/enemies/walker/Hurt.png",
-      "sha256": "08abdc931b191af5bdf40f390b788b5851d4a27ba062e06fcfe88e2cbbb2934a",
-      "op": "copy"
+      "sha256": "6b2821d2540c6c76a4394f50fc0c8d67b19216f0ccc272dcf207c7a415ee950a",
+      "op": "pack_strip_crop"
     },
     {
-      "source": "collections/Prototype Characters/assets/craftpix-net-834564-prototype-zombie-sprite-sheet-pixel-art-pack/Animations/Dead.png",
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/mountain-monsters-pixel-art-pack/PNG/Orc/Hurt2.png",
+      "target": "assets/private/enemies/walker/Hurt.png",
+      "sha256": "84a4f7528c8962fbe7009b2acc2b24f7efdc573e2ea478853c5ffb605b9427f6",
+      "op": "pack_strip_crop"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/mountain-monsters-pixel-art-pack/PNG/Orc/Death1.png",
       "target": "assets/private/enemies/walker/Dead.png",
-      "sha256": "0c834b107946af5372b8a2cad30a4d3db86ad72b340f341ecc58b33e41a7af42",
-      "op": "copy"
+      "sha256": "64f92b222d249fe7a7c051b28584358ec3954dd4791b7755f2832544287a563c",
+      "op": "pack_strip_crop"
     },
     {
-      "source": "collections/Prototype Characters/assets/craftpix-net-179018-free-prototype-drone-pixel-asset-pack/Drone_1/Idle.png",
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/mountain-monsters-pixel-art-pack/PNG/Orc/Death2.png",
+      "target": "assets/private/enemies/walker/Dead.png",
+      "sha256": "0a172a603bd3d3f90a2af7e5b3c23b832871b8ff0488486d0b742a5f620b4d99",
+      "op": "pack_strip_crop"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/mountain-monsters-pixel-art-pack/PNG/Orc/Death3.png",
+      "target": "assets/private/enemies/walker/Dead.png",
+      "sha256": "3639b6449b89442996302283352954e5a2e696409877216e1f34360fa8cbddc2",
+      "op": "pack_strip_crop"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/mountain-monsters-pixel-art-pack/PNG/Orc/Death4.png",
+      "target": "assets/private/enemies/walker/Dead.png",
+      "sha256": "590d1dbb33d572932f61f247ddd7f0c10f17882a0fa32006c8ad3f382092876f",
+      "op": "pack_strip_crop"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/mountain-monsters-pixel-art-pack/PNG/Orc/Death5.png",
+      "target": "assets/private/enemies/walker/Dead.png",
+      "sha256": "12f2f496fb680e1ce593866f1f5f439547e670a456d02d7b55707e6492adf515",
+      "op": "pack_strip_crop"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/mountain-monsters-pixel-art-pack/PNG/Orc/Death6.png",
+      "target": "assets/private/enemies/walker/Dead.png",
+      "sha256": "5bead6927e95426015fa0bc8feb6e78b92e41de0a70c4b6429be9fd337ef03a2",
+      "op": "pack_strip_crop"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/fire-monster-game-sprites-pixel-art/PNG/scull/Scull_idle1.png",
       "target": "assets/private/enemies/drone/Idle.png",
-      "sha256": "a66d1bb2c44635bbfc6ad3b0b069e54755519d55179fda8255b93e49d73f5325",
-      "op": "copy"
+      "sha256": "791383ceea5757d4fb77525ca8499c0bebb6448b0e42f1f75f7af503b2d6cc65",
+      "op": "pack_strip_crop"
     },
     {
-      "source": "collections/Prototype Characters/assets/craftpix-net-179018-free-prototype-drone-pixel-asset-pack/Drone_1/Move.png",
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/fire-monster-game-sprites-pixel-art/PNG/scull/Scull_idle2.png",
+      "target": "assets/private/enemies/drone/Idle.png",
+      "sha256": "f7669f02f67373ede47a219d104fc4d3c9cd68667b49574f4013630ea17ddf5d",
+      "op": "pack_strip_crop"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/fire-monster-game-sprites-pixel-art/PNG/scull/Scull_idle3.png",
+      "target": "assets/private/enemies/drone/Idle.png",
+      "sha256": "8fea4affd431e489f7165d1aeab5ae901b1b5328faa9399020368758ef1b533f",
+      "op": "pack_strip_crop"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/fire-monster-game-sprites-pixel-art/PNG/scull/Scull_idle4.png",
+      "target": "assets/private/enemies/drone/Idle.png",
+      "sha256": "e4d787068c74fe504dfaddef2df128912c81cf4dbf27be5eb3f3c27c7261d560",
+      "op": "pack_strip_crop"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/fire-monster-game-sprites-pixel-art/PNG/scull/Scull_walk2.png",
       "target": "assets/private/enemies/drone/Walk.png",
-      "sha256": "3ea9f6fdae1a9decf789c9979ae9b25aba1cbc82c3b82ec86b91aa2a9d354358",
-      "op": "copy"
+      "sha256": "9cbb23947eee858275d887a77b5b4b36aa024b02b40d0f655f7e8074a3aff6a6",
+      "op": "pack_strip_crop"
     },
     {
-      "source": "collections/Prototype Characters/assets/craftpix-net-179018-free-prototype-drone-pixel-asset-pack/Drone_1/Shot 1.png",
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/fire-monster-game-sprites-pixel-art/PNG/scull/Scull_walk3.png",
+      "target": "assets/private/enemies/drone/Walk.png",
+      "sha256": "0644485dfc0279faee3d46e36d844250197dfbe2a3ab331b97b35dbe043cf248",
+      "op": "pack_strip_crop"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/fire-monster-game-sprites-pixel-art/PNG/scull/Scull_walk4.png",
+      "target": "assets/private/enemies/drone/Walk.png",
+      "sha256": "5459511e34b42e8aced826d56fcc4bd8855e8cc39917331e834c0b798634a725",
+      "op": "pack_strip_crop"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/fire-monster-game-sprites-pixel-art/PNG/scull/Scull_walk5.png",
+      "target": "assets/private/enemies/drone/Walk.png",
+      "sha256": "ebb9099304fecb39da67d32d534620485903c909f40c2ff6c2ea24f1d6e42831",
+      "op": "pack_strip_crop"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/fire-monster-game-sprites-pixel-art/PNG/scull/Scull_attack1.png",
       "target": "assets/private/enemies/drone/Attack.png",
-      "sha256": "45fdd4bd71abd22f3a6d6570ab3127e70ff656f8b84cbb1d214ddb75141f7d1b",
-      "op": "copy"
+      "sha256": "51fca28566fa9e583131c47f15bdaf9117127f74eaa9e22aafa76415f081c61a",
+      "op": "pack_strip_crop"
     },
     {
-      "source": "collections/Prototype Characters/assets/craftpix-net-179018-free-prototype-drone-pixel-asset-pack/Drone_1/Hurt.png",
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/fire-monster-game-sprites-pixel-art/PNG/scull/Scull_attack2.png",
+      "target": "assets/private/enemies/drone/Attack.png",
+      "sha256": "b24b02bdabf241c0d3a76b14b7a3afc0a256fade2d77f080cfbb9d86b309f7c5",
+      "op": "pack_strip_crop"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/fire-monster-game-sprites-pixel-art/PNG/scull/Scull_attack3.png",
+      "target": "assets/private/enemies/drone/Attack.png",
+      "sha256": "a865b9873e6e5ddb0aa55a838418957e38f49f0dcbf4e4189526c2c4f014ca5f",
+      "op": "pack_strip_crop"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/fire-monster-game-sprites-pixel-art/PNG/scull/Scull_hurt1.png",
       "target": "assets/private/enemies/drone/Hurt.png",
-      "sha256": "fe7222c43bed95a92bad7b3eb8e6059a75ecda55c2f9c68a47bc989fa7a14754",
-      "op": "copy"
+      "sha256": "95781ac86680aabd1a25797ff6f814d1afabc059179b215b07e94fba0ee2f5a7",
+      "op": "pack_strip_crop"
     },
     {
-      "source": "collections/Prototype Characters/assets/craftpix-net-179018-free-prototype-drone-pixel-asset-pack/Drone_1/Dead.png",
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/fire-monster-game-sprites-pixel-art/PNG/scull/Scull_hurt2.png",
+      "target": "assets/private/enemies/drone/Hurt.png",
+      "sha256": "3f9b6408707f06aa78328a357d54b9bf3ee0de5d20565e2ad5d0639a0d56cd41",
+      "op": "pack_strip_crop"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/fire-monster-game-sprites-pixel-art/PNG/scull/Scull_hurt3.png",
+      "target": "assets/private/enemies/drone/Hurt.png",
+      "sha256": "81995a15115f6ddefee2bcfd2d6acc135015a0bd31ecbd2ebc82f2d15e9f479b",
+      "op": "pack_strip_crop"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/fire-monster-game-sprites-pixel-art/PNG/scull/Scull_death1.png",
       "target": "assets/private/enemies/drone/Dead.png",
-      "sha256": "6982359e5f4be6f604bcadbb249079e8ad5d8f42124a5cd350a071b02a8295ef",
-      "op": "copy"
+      "sha256": "41ce99a72c1beda28beb6b7801d6bba83015f5cb5ff2e1ebe196966388158ba9",
+      "op": "pack_strip_crop"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/fire-monster-game-sprites-pixel-art/PNG/scull/Scull_death2.png",
+      "target": "assets/private/enemies/drone/Dead.png",
+      "sha256": "5603166b287526f00bd9ec872678519c5f78e54a7086fee33b70b63ce4a7ea21",
+      "op": "pack_strip_crop"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/fire-monster-game-sprites-pixel-art/PNG/scull/Scull_death3.png",
+      "target": "assets/private/enemies/drone/Dead.png",
+      "sha256": "be2bf9c850be2696a19c3ee82b617f6d709c85dd2b63254b2e1489be8137f9f9",
+      "op": "pack_strip_crop"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/fire-monster-game-sprites-pixel-art/PNG/scull/Scull_death4.png",
+      "target": "assets/private/enemies/drone/Dead.png",
+      "sha256": "64b78390ae4c75bfaae7434fa6046090f736cb7af0d1f780ba077d0fdded48ab",
+      "op": "pack_strip_crop"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/fire-monster-game-sprites-pixel-art/PNG/scull/Scull_death5.png",
+      "target": "assets/private/enemies/drone/Dead.png",
+      "sha256": "db0bc0fe3935af4530f75e903dfc1e9a993003a819b28fbedf26f15a84dd699b",
+      "op": "pack_strip_crop"
     },
     {
       "source": "packs/fantasy-platformer-game-kit-pixel-art/source/fire-monster-game-sprites-pixel-art/PNG/Big Knight/Knight_idle1.png",
       "target": "assets/private/enemies/brute/Idle.png",
       "sha256": "a8e6e7b920f31e2d17962812f68b9f800f7e6c0616b52888bce1452c33737750",
-      "op": "pack_strip"
+      "op": "pack_strip_crop"
     },
     {
       "source": "packs/fantasy-platformer-game-kit-pixel-art/source/fire-monster-game-sprites-pixel-art/PNG/Big Knight/Knight_idle2.png",
       "target": "assets/private/enemies/brute/Idle.png",
       "sha256": "6ac67be0b7a9f2951bd9a4523f99ce47955143f1d675c51b7a1f81bd407a0b36",
-      "op": "pack_strip"
+      "op": "pack_strip_crop"
     },
     {
       "source": "packs/fantasy-platformer-game-kit-pixel-art/source/fire-monster-game-sprites-pixel-art/PNG/Big Knight/Knight_idle3.png",
       "target": "assets/private/enemies/brute/Idle.png",
       "sha256": "2cf0333510cc586640c1f4caa2df7dca4e6a6d3427590df6d0674a78c7488331",
-      "op": "pack_strip"
+      "op": "pack_strip_crop"
     },
     {
       "source": "packs/fantasy-platformer-game-kit-pixel-art/source/fire-monster-game-sprites-pixel-art/PNG/Big Knight/Knight_walk1.png",
       "target": "assets/private/enemies/brute/Walk.png",
       "sha256": "63000d77c663fed9f29f65c168b2817f2aef6bfdf39c8458fd19bc17e41f8610",
-      "op": "pack_strip"
+      "op": "pack_strip_crop"
     },
     {
       "source": "packs/fantasy-platformer-game-kit-pixel-art/source/fire-monster-game-sprites-pixel-art/PNG/Big Knight/Knight_walk2.png",
       "target": "assets/private/enemies/brute/Walk.png",
       "sha256": "34e71aba06af78c82358afb38af1bd393f68472e4121aaf169d57cd3782b49bb",
-      "op": "pack_strip"
+      "op": "pack_strip_crop"
     },
     {
       "source": "packs/fantasy-platformer-game-kit-pixel-art/source/fire-monster-game-sprites-pixel-art/PNG/Big Knight/Knight_walk3.png",
       "target": "assets/private/enemies/brute/Walk.png",
       "sha256": "d17fe91835bbb8fa7f911c3de07f417e1fe1a3c7a18444ebd540bb48cec72fbf",
-      "op": "pack_strip"
+      "op": "pack_strip_crop"
     },
     {
       "source": "packs/fantasy-platformer-game-kit-pixel-art/source/fire-monster-game-sprites-pixel-art/PNG/Big Knight/Knight_walk4.png",
       "target": "assets/private/enemies/brute/Walk.png",
       "sha256": "c700d7b0d814e5fdc4d19d8a127ffc8b6d349b6ac4c7c897b902f0e364414607",
-      "op": "pack_strip"
+      "op": "pack_strip_crop"
     },
     {
       "source": "packs/fantasy-platformer-game-kit-pixel-art/source/fire-monster-game-sprites-pixel-art/PNG/Big Knight/Knight_walk5.png",
       "target": "assets/private/enemies/brute/Walk.png",
       "sha256": "cfefae3cdca5e01e71778813dc0b85ff93d6334449e171f5bef23645e8ce7995",
-      "op": "pack_strip"
+      "op": "pack_strip_crop"
     },
     {
       "source": "packs/fantasy-platformer-game-kit-pixel-art/source/fire-monster-game-sprites-pixel-art/PNG/Big Knight/Knight_walk6.png",
       "target": "assets/private/enemies/brute/Walk.png",
       "sha256": "0bd677d0f88ea881d9eb756100803037a580504fa893d577b261079891cfd821",
-      "op": "pack_strip"
+      "op": "pack_strip_crop"
     },
     {
       "source": "packs/fantasy-platformer-game-kit-pixel-art/source/fire-monster-game-sprites-pixel-art/PNG/Big Knight/Knight_attack1.png",
       "target": "assets/private/enemies/brute/Attack.png",
       "sha256": "0e472d53860008efe50de6ad7f25c5aed803da52954bfa24776cbc6f02231452",
-      "op": "pack_strip"
+      "op": "pack_strip_crop"
     },
     {
       "source": "packs/fantasy-platformer-game-kit-pixel-art/source/fire-monster-game-sprites-pixel-art/PNG/Big Knight/Knight_attack2.png",
       "target": "assets/private/enemies/brute/Attack.png",
       "sha256": "6e1296ea77ed3c167f3bf8b41288327856d8c35f3a1105ed99d6ed3ff7ed0617",
-      "op": "pack_strip"
+      "op": "pack_strip_crop"
     },
     {
       "source": "packs/fantasy-platformer-game-kit-pixel-art/source/fire-monster-game-sprites-pixel-art/PNG/Big Knight/Knight_attack3.png",
       "target": "assets/private/enemies/brute/Attack.png",
       "sha256": "8f7a8b6dcb53ffbeb638ca7cbe34986bc8f7d8b01c1ccf13931120b589b7bf63",
-      "op": "pack_strip"
+      "op": "pack_strip_crop"
     },
     {
       "source": "packs/fantasy-platformer-game-kit-pixel-art/source/fire-monster-game-sprites-pixel-art/PNG/Big Knight/Knight_attack4.png",
       "target": "assets/private/enemies/brute/Attack.png",
       "sha256": "49676996f8fca7b63552acac3c2084c37c6f8984441c4fde4aa7f4a757c44848",
-      "op": "pack_strip"
+      "op": "pack_strip_crop"
     },
     {
       "source": "packs/fantasy-platformer-game-kit-pixel-art/source/fire-monster-game-sprites-pixel-art/PNG/Big Knight/Knight_attack5.png",
       "target": "assets/private/enemies/brute/Attack.png",
       "sha256": "e00187396bb07da0670a3232ecb587f332b6f1c182f46150efdf1681a6c0756c",
-      "op": "pack_strip"
+      "op": "pack_strip_crop"
     },
     {
       "source": "packs/fantasy-platformer-game-kit-pixel-art/source/fire-monster-game-sprites-pixel-art/PNG/Big Knight/Knight_attack6.png",
       "target": "assets/private/enemies/brute/Attack.png",
       "sha256": "cbdccbae42a0c57c646cc81b43d2864ff4e7a7a65ab40768db91f8b3394ae869",
-      "op": "pack_strip"
+      "op": "pack_strip_crop"
     },
     {
       "source": "packs/fantasy-platformer-game-kit-pixel-art/source/fire-monster-game-sprites-pixel-art/PNG/Big Knight/Knight_hurt1.png",
       "target": "assets/private/enemies/brute/Hurt.png",
       "sha256": "7e4ed679b70c35822dea0ef45dcf524f0436b4c98662bf39cad55493f1cb5abc",
-      "op": "pack_strip"
+      "op": "pack_strip_crop"
     },
     {
       "source": "packs/fantasy-platformer-game-kit-pixel-art/source/fire-monster-game-sprites-pixel-art/PNG/Big Knight/Knight_hurt2.png",
       "target": "assets/private/enemies/brute/Hurt.png",
       "sha256": "2b2d6a6216148bd2b45a018e693b8f23e6684169069f9ac5ec6a5472c3e2a073",
-      "op": "pack_strip"
+      "op": "pack_strip_crop"
     },
     {
       "source": "packs/fantasy-platformer-game-kit-pixel-art/source/fire-monster-game-sprites-pixel-art/PNG/Big Knight/Knight_hurt3.png",
       "target": "assets/private/enemies/brute/Hurt.png",
       "sha256": "268c792cd7fd55f96657b3f9df62a5d9a127b046d7deef33f498f2c16f3ff6bb",
-      "op": "pack_strip"
+      "op": "pack_strip_crop"
     },
     {
       "source": "packs/fantasy-platformer-game-kit-pixel-art/source/fire-monster-game-sprites-pixel-art/PNG/Big Knight/Knight_death1.png",
       "target": "assets/private/enemies/brute/Dead.png",
       "sha256": "dbccef1b8c4c75389f286662bcf4f34007815a138325a9aef764274ecc23e576",
-      "op": "pack_strip"
+      "op": "pack_strip_crop"
     },
     {
       "source": "packs/fantasy-platformer-game-kit-pixel-art/source/fire-monster-game-sprites-pixel-art/PNG/Big Knight/Knight_death2.png",
       "target": "assets/private/enemies/brute/Dead.png",
       "sha256": "c99c3eafe9a98959048cb26c48c34dc708b96ff9dbc92c6149899a16a5fe86bd",
-      "op": "pack_strip"
+      "op": "pack_strip_crop"
     },
     {
       "source": "packs/fantasy-platformer-game-kit-pixel-art/source/fire-monster-game-sprites-pixel-art/PNG/Big Knight/Knight_death3.png",
       "target": "assets/private/enemies/brute/Dead.png",
       "sha256": "8f2cf6c06a7f17dd1424c945526a47abfb3f54abe18473b75e7a766e491eb2b0",
-      "op": "pack_strip"
+      "op": "pack_strip_crop"
     },
     {
       "source": "packs/fantasy-platformer-game-kit-pixel-art/source/fire-monster-game-sprites-pixel-art/PNG/Big Knight/Knight_death4.png",
       "target": "assets/private/enemies/brute/Dead.png",
       "sha256": "c9c23415dbcdbcd0ceba6b8fcdbbbf9d4709e51c277c941857ab4f25cf118943",
-      "op": "pack_strip"
+      "op": "pack_strip_crop"
     },
     {
-      "source": "collections/Prototype Characters/assets/craftpix-net-573981-free-necromancer-pixel-art-prototype-character-sprites/Animations/Idle.png",
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/fire-monster-game-sprites-pixel-art/PNG/Imp/Imp_idle1.png",
       "target": "assets/private/enemies/caster/Idle.png",
-      "sha256": "2f779938d0018c988aa7457912583346f623462764b195280ec4e2cbfca4ed96",
-      "op": "copy"
+      "sha256": "287abf52b30b5b07192d949b4e9042b2825315b5d713e5fc37f328cb78459e97",
+      "op": "pack_strip_crop"
     },
     {
-      "source": "collections/Prototype Characters/assets/craftpix-net-573981-free-necromancer-pixel-art-prototype-character-sprites/Animations/Soul - walk.png",
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/fire-monster-game-sprites-pixel-art/PNG/Imp/Imp_idle2.png",
+      "target": "assets/private/enemies/caster/Idle.png",
+      "sha256": "39cb76db51c5b102ca73e32765bdfec489a84c05a8aa48128fecfb64040ada5a",
+      "op": "pack_strip_crop"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/fire-monster-game-sprites-pixel-art/PNG/Imp/Imp_idle3.png",
+      "target": "assets/private/enemies/caster/Idle.png",
+      "sha256": "ea65367f3c020cccd6f787b7a30e424747fd65f0efa131cb726cc6be0de64670",
+      "op": "pack_strip_crop"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/fire-monster-game-sprites-pixel-art/PNG/Imp/Imp_walk1.png",
       "target": "assets/private/enemies/caster/Walk.png",
-      "sha256": "51cf05e9f7bd60af4235fb5fe6ae45dd5d5de4baa8249f83a853fb53d60cf72d",
-      "op": "copy"
+      "sha256": "ea7c7d22a831cbfb47deef7f7f1c9880aef7e47f34d0ed95b39ff0b744e58c3e",
+      "op": "pack_strip_crop"
     },
     {
-      "source": "collections/Prototype Characters/assets/craftpix-net-573981-free-necromancer-pixel-art-prototype-character-sprites/Animations/Magic Arrow.png",
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/fire-monster-game-sprites-pixel-art/PNG/Imp/Imp_walk2.png",
+      "target": "assets/private/enemies/caster/Walk.png",
+      "sha256": "d663c05bfcc17377435531bb7bc449c989d0130729dda826ede4d9a2f5dc5d5a",
+      "op": "pack_strip_crop"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/fire-monster-game-sprites-pixel-art/PNG/Imp/Imp_walk3.png",
+      "target": "assets/private/enemies/caster/Walk.png",
+      "sha256": "cd7eb03bd5669520265bc618f0b2145e63ca680dfb97a9f0d546663d7d8504b7",
+      "op": "pack_strip_crop"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/fire-monster-game-sprites-pixel-art/PNG/Imp/Imp_walk4.png",
+      "target": "assets/private/enemies/caster/Walk.png",
+      "sha256": "844d50e10a0ffb9dcbd745d0ed6bfeb71fd168d8c180ca3350e5fa969f825be7",
+      "op": "pack_strip_crop"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/fire-monster-game-sprites-pixel-art/PNG/Imp/Imp_walk5.png",
+      "target": "assets/private/enemies/caster/Walk.png",
+      "sha256": "a9825b99955a80c1d466e6539fafea17a3269a95df37ca2f58d3ec6d86124548",
+      "op": "pack_strip_crop"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/fire-monster-game-sprites-pixel-art/PNG/Imp/Imp_walk6.png",
+      "target": "assets/private/enemies/caster/Walk.png",
+      "sha256": "c657ce2b1b7ec9afc3808c8349eeef4b6c9e0b5444c2d143a29d67e590a7e63e",
+      "op": "pack_strip_crop"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/fire-monster-game-sprites-pixel-art/PNG/Imp/Imp_attack1.png",
       "target": "assets/private/enemies/caster/Attack.png",
-      "sha256": "530cfcd55451294ab995a3b83d2e61d796a04d4390bb63c52ff6e5d3618d0156",
-      "op": "copy"
+      "sha256": "4796c445de7be567ae0b58b95ffdf7c2c415ef45736430d22c4e6d5abd7aee0b",
+      "op": "pack_strip_crop"
     },
     {
-      "source": "collections/Prototype Characters/assets/craftpix-net-573981-free-necromancer-pixel-art-prototype-character-sprites/Animations/Soul - Hurt.png",
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/fire-monster-game-sprites-pixel-art/PNG/Imp/Imp_attack2.png",
+      "target": "assets/private/enemies/caster/Attack.png",
+      "sha256": "6c43db186df2e2aa6edcc8d0faa274801f02589cece2fefc02b81d900c91c75c",
+      "op": "pack_strip_crop"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/fire-monster-game-sprites-pixel-art/PNG/Imp/Imp_attack3.png",
+      "target": "assets/private/enemies/caster/Attack.png",
+      "sha256": "12c3022986438cc6cdc0cd45c4c34ecc8db9e6420395f53b686a43e9b1ea962a",
+      "op": "pack_strip_crop"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/fire-monster-game-sprites-pixel-art/PNG/Imp/Imp_attack4.png",
+      "target": "assets/private/enemies/caster/Attack.png",
+      "sha256": "fe2ad5d27366400ad358bf67a52d3c470528328920df3c598c4f208b5abe571f",
+      "op": "pack_strip_crop"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/fire-monster-game-sprites-pixel-art/PNG/Imp/Imp_hurt1.png",
       "target": "assets/private/enemies/caster/Hurt.png",
-      "sha256": "aa3ee087231e59f27d91c5b27c806985b7ae363b176254728387c4e96e52e6e8",
-      "op": "copy"
+      "sha256": "136ae9d95237b97d45497c14ff732bc0c6e0f34e94ae3b697d1b462b82f694f9",
+      "op": "pack_strip_crop"
     },
     {
-      "source": "collections/Prototype Characters/assets/craftpix-net-573981-free-necromancer-pixel-art-prototype-character-sprites/Animations/Soul - Dead.png",
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/fire-monster-game-sprites-pixel-art/PNG/Imp/Imp_hurt2.png",
+      "target": "assets/private/enemies/caster/Hurt.png",
+      "sha256": "caa94135a0cdbc0f6747948e3f23833f2ccf0f3a973f571e76f9c345f5026f3c",
+      "op": "pack_strip_crop"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/fire-monster-game-sprites-pixel-art/PNG/Imp/Imp_death1.png",
       "target": "assets/private/enemies/caster/Dead.png",
-      "sha256": "617ee32a92a1677876d8be9412a5bdf8dbeb6d340cf9a036cca4e719b0ad060c",
-      "op": "copy"
+      "sha256": "ff7e8b13174abe3c7d33752fbf611057118384c1070b42fb28ff93f959f55169",
+      "op": "pack_strip_crop"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/fire-monster-game-sprites-pixel-art/PNG/Imp/Imp_death2.png",
+      "target": "assets/private/enemies/caster/Dead.png",
+      "sha256": "4ffec900dfdeaaf3f7d0cf6b2949cf98b950959cc4f34b0eb3dbec7b1f5b876c",
+      "op": "pack_strip_crop"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/fire-monster-game-sprites-pixel-art/PNG/Imp/Imp_death3.png",
+      "target": "assets/private/enemies/caster/Dead.png",
+      "sha256": "5c58fd9d18c633de003c24f393a4f91e3caf463297e5047d678db48a583a1d1e",
+      "op": "pack_strip_crop"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/fire-monster-game-sprites-pixel-art/PNG/Imp/Imp_death4.png",
+      "target": "assets/private/enemies/caster/Dead.png",
+      "sha256": "30450fd26117f15e73f117417c8bfcabf27a13b61e9c32af8275bde6c4e6883f",
+      "op": "pack_strip_crop"
     },
     {
       "source": "packs/fantasy-platformer-game-kit-pixel-art/source/bosses-pixel-art-game-assets-pack/PNG/256x256 Fixed/Boss1/Idle1.png",
@@ -1760,202 +2015,436 @@
       "op": "pack_strip"
     },
     {
-      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/mountain-platformer-pixel-art-tileset/PNG/Tiles_ground/ground_tile02.png",
-      "target": "assets/private/stages/stage_0/tile_top.png",
-      "sha256": "6dad6a9b5def65fb8453970bdcc060b9a7fe8ec6a2495e974349c44429f9aa1e",
-      "op": "copy"
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/mountain-platformer-pixel-art-tileset/PNG/Tiles_ground/ground_tile01.png",
+      "target": "assets/private/stages/stage_0/tile_top_l.png",
+      "sha256": "e74adefbbf914e42f7d041ba6db2842d9fb6710afdf4e4384a54d471bcaa6691",
+      "op": "crop_tile"
     },
     {
-      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/mountain-platformer-pixel-art-tileset/PNG/Tiles_ground/ground_tile14.png",
-      "target": "assets/private/stages/stage_0/tile_fill.png",
-      "sha256": "37039b838800fd671b5a1d027a8b219ce78280f5a9b83d873c557d48bec7d418",
-      "op": "copy"
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/mountain-platformer-pixel-art-tileset/PNG/Tiles_ground/ground_tile07.png",
+      "target": "assets/private/stages/stage_0/tile_top_m.png",
+      "sha256": "604787c6f79c8299b0568962f4c11df91d33ab2f5c9e7b5f5cc0a6b277e7b689",
+      "op": "crop_tile"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/mountain-platformer-pixel-art-tileset/PNG/Tiles_ground/ground_tile02.png",
+      "target": "assets/private/stages/stage_0/tile_top_r.png",
+      "sha256": "6dad6a9b5def65fb8453970bdcc060b9a7fe8ec6a2495e974349c44429f9aa1e",
+      "op": "crop_tile"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/mountain-platformer-pixel-art-tileset/PNG/Tiles_ground/ground_tile11.png",
+      "target": "assets/private/stages/stage_0/tile_fill_l.png",
+      "sha256": "9cbd6cda65461a0f030d4ce45f7dda737ebfb919305fa424e90ab66174f806a0",
+      "op": "crop_tile"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/mountain-platformer-pixel-art-tileset/PNG/Tiles_ground/ground_tile06.png",
+      "target": "assets/private/stages/stage_0/tile_fill_m.png",
+      "sha256": "8ccac294f59a4944084cb6523cbc463027516f93ba16c632c2807fec7a0dd84a",
+      "op": "crop_tile"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/mountain-platformer-pixel-art-tileset/PNG/Tiles_ground/ground_tile26.png",
+      "target": "assets/private/stages/stage_0/tile_fill_r.png",
+      "sha256": "7a107acc08421e9ffebd39a7cf66425b617a354bd669501de5566cd0cb75bb7b",
+      "op": "crop_tile"
     },
     {
       "source": "packs/fantasy-platformer-game-kit-pixel-art/source/mountain-platformer-pixel-art-tileset/PNG/Objects/bridge1.png",
-      "target": "assets/private/stages/stage_0/tile_plat.png",
+      "target": "assets/private/stages/stage_0/tile_plat_l.png",
       "sha256": "ec46a8b2918e295e6ef7d7a94b1fb66add8b02e0b2b79bbb1a53df2995fd90e3",
-      "op": "copy"
+      "op": "crop_tile"
     },
     {
-      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/mountain-platformer-pixel-art-tileset/PNG/Background/pale/sky.png",
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/mountain-platformer-pixel-art-tileset/PNG/Objects/bridge2.png",
+      "target": "assets/private/stages/stage_0/tile_plat_m.png",
+      "sha256": "e87b3f2bbd838d5dfe4042c384adc406e7f930f035e16537cd095eae0b70da5d",
+      "op": "crop_tile"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/mountain-platformer-pixel-art-tileset/PNG/Objects/bridge3.png",
+      "target": "assets/private/stages/stage_0/tile_plat_r.png",
+      "sha256": "d466de4f0049dea836322b3477f7b999074360e460a8c774f3bdcb05025bb6e4",
+      "op": "crop_tile"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/mountain-platformer-pixel-art-tileset/PNG/Background/bright/sky.png",
       "target": "assets/private/stages/stage_0/bg_sky.png",
-      "sha256": "db910969442aa1a5b1e758f9413c5459315c0f3fc4aba46bcbb4564a84854c79",
+      "sha256": "c1256ccf50678bd9a39942a5f2ef99ed0e4ce44ee4c25e1183b1dc9ec56ef6d2",
       "op": "copy"
     },
     {
-      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/mountain-platformer-pixel-art-tileset/PNG/Background/pale/clouds1.png",
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/mountain-platformer-pixel-art-tileset/PNG/Background/bright/clouds1.png",
       "target": "assets/private/stages/stage_0/bg_clouds.png",
-      "sha256": "60edf98b145a5caa3cf659f952b6a733e4e6f6037d030450ecef03c00e197e62",
+      "sha256": "ed87ab791c3a81fb8c5e2169c026cf9d01161ecc1c8d657e4def72176b4ae6bf",
       "op": "copy"
     },
     {
-      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/mountain-platformer-pixel-art-tileset/PNG/Background/pale/rocks.png",
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/mountain-platformer-pixel-art-tileset/PNG/Background/bright/rocks.png",
       "target": "assets/private/stages/stage_0/bg_far.png",
-      "sha256": "6090da137ce1d834a05fbe1e3a84989dc3ad2049ca2ee20b9342c4c4cc1efba0",
+      "sha256": "429036ec73533cad1a891e460938819de70a5e1e0a573208cf3ff08ddbeaeee3",
       "op": "copy"
     },
     {
-      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/mountain-platformer-pixel-art-tileset/PNG/Background/pale/rocks2.png",
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/mountain-platformer-pixel-art-tileset/PNG/Background/bright/rocks2.png",
       "target": "assets/private/stages/stage_0/bg_mid.png",
-      "sha256": "acb705ea04df674f50752920113bc312e3e2793cb231085b81443f36c8ff88a7",
+      "sha256": "da7bf7eb98bbdf3c0f42c92cb6feac7e51776f3b897525e2dad37efc297b9077",
       "op": "copy"
     },
     {
       "source": "packs/fantasy-platformer-game-kit-pixel-art/source/mountain-platformer-pixel-art-tileset/PNG/Objects/door1.png",
       "target": "assets/private/stages/stage_0/portal.png",
       "sha256": "c977f36d2106a9446970a1c73c7603d4c9d1ec5e8e263f367502cb6cc44a0af5",
-      "op": "copy"
+      "op": "trim_strip"
     },
     {
-      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/animated-traps-and-obstacles-pixel-art/PNG/trap/trap1.png",
-      "target": "assets/private/stages/stage_0/hazard.png",
-      "sha256": "97d15bdb1f207092daebecfdea514a6b11fb405c00d6d48c2f9b52c545c7d1c1",
-      "op": "copy"
-    },
-    {
-      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Objects/flag1.png",
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/mountain-platformer-pixel-art-tileset/PNG/Objects/pointer2.png",
       "target": "assets/private/stages/stage_0/checkpoint.png",
-      "sha256": "a0a5be1282adb96b02d5b6cc71d90b4fafdc26f5b295e8da7e7046df1accb698",
-      "op": "pack_strip"
+      "sha256": "0db6d9335dd25492e087c3fccc84514b993fb765b345146558fad6bb309e5ce5",
+      "op": "trim_strip"
     },
     {
-      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Objects/flag2.png",
-      "target": "assets/private/stages/stage_0/checkpoint.png",
-      "sha256": "d91484522ad460dcb4d642015c6c5d1b87f2529dead7c63ae998095e729ff408",
-      "op": "pack_strip"
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/mountain-platformer-pixel-art-tileset/PNG/Objects/trap1.png",
+      "target": "assets/private/stages/stage_0/hazard_spikes.png",
+      "sha256": "7701691aaf8b9ed54a8b5280e583717527b1f743a7267edf4170332c31b9dfff",
+      "op": "trim_strip"
     },
     {
-      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Objects/flag3.png",
-      "target": "assets/private/stages/stage_0/checkpoint.png",
-      "sha256": "7f48b3722e9eae9ba073eacbeb0ab0038dcc3d142faa9eed32d58230a13a76bb",
-      "op": "pack_strip"
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/mountain-platformer-pixel-art-tileset/PNG/Tiles_water/water_tile16.png",
+      "target": "assets/private/stages/stage_0/hazard_liquid.png",
+      "sha256": "aefcc65e1c118fa68b2d5c0195626d337da28eddb9092778e8acc8800a8a542d",
+      "op": "trim_strip"
     },
     {
-      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Objects/flag4.png",
-      "target": "assets/private/stages/stage_0/checkpoint.png",
-      "sha256": "712f218ef3366906f6e053fed9c37c9b7863b77d9bbc45f5377b7317eb7c507e",
-      "op": "pack_strip"
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/mountain-platformer-pixel-art-tileset/PNG/Tiles_water/water_tile17.png",
+      "target": "assets/private/stages/stage_0/hazard_liquid.png",
+      "sha256": "1aaed3b32e295f581ca85f9c7e62c1e785f767fb9530bc44772fc8a4929eb648",
+      "op": "trim_strip"
     },
     {
-      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Objects/flag5.png",
-      "target": "assets/private/stages/stage_0/checkpoint.png",
-      "sha256": "04b088bf934b62a0afd007739cefe8fbbe90f3b7bac792ea97c98bfa706034c5",
-      "op": "pack_strip"
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/mountain-platformer-pixel-art-tileset/PNG/Tiles_water/water_tile18.png",
+      "target": "assets/private/stages/stage_0/hazard_liquid.png",
+      "sha256": "2b38e9f4c4c66215548f8d5be14f66e6c1640a9d2b8791171a4a9fe850e53e6a",
+      "op": "trim_strip"
     },
     {
-      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Objects/flag6.png",
-      "target": "assets/private/stages/stage_0/checkpoint.png",
-      "sha256": "fbef99f4fac8b1a522691d452822417af0d72160e8086050135456e3036598ad",
-      "op": "pack_strip"
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/mountain-platformer-pixel-art-tileset/PNG/Tiles_water/water_tile19.png",
+      "target": "assets/private/stages/stage_0/hazard_liquid.png",
+      "sha256": "8c403328551b364faea79ead9c29a07c070c62bbd2e7d8e62105a125882e8fcc",
+      "op": "trim_strip"
     },
     {
-      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/mountain-platformer-pixel-art-tileset/PNG/Tiles_ground/ground_tile02.png",
-      "target": "assets/private/stages/stage_1/tile_top.png",
-      "sha256": "6dad6a9b5def65fb8453970bdcc060b9a7fe8ec6a2495e974349c44429f9aa1e",
-      "op": "copy"
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Objects/fire_trap3.png",
+      "target": "assets/private/stages/stage_0/hazard_flame.png",
+      "sha256": "a301235f03e40081b78d7053ba23b67b218d944d8edb798997c6cb1907c2aab2",
+      "op": "trim_strip_rot"
     },
     {
-      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/mountain-platformer-pixel-art-tileset/PNG/Tiles_ground/ground_tile14.png",
-      "target": "assets/private/stages/stage_1/tile_fill.png",
-      "sha256": "37039b838800fd671b5a1d027a8b219ce78280f5a9b83d873c557d48bec7d418",
-      "op": "copy"
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Objects/fire_trap4.png",
+      "target": "assets/private/stages/stage_0/hazard_flame.png",
+      "sha256": "2529d854e34392e515da8153aa81eb7c260e93b21949fa2262c65d0db05ba02f",
+      "op": "trim_strip_rot"
     },
     {
-      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/mountain-platformer-pixel-art-tileset/PNG/Objects/bridge2.png",
-      "target": "assets/private/stages/stage_1/tile_plat.png",
-      "sha256": "e87b3f2bbd838d5dfe4042c384adc406e7f930f035e16537cd095eae0b70da5d",
-      "op": "copy"
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Objects/fire_trap5.png",
+      "target": "assets/private/stages/stage_0/hazard_flame.png",
+      "sha256": "82ea0f34fcd12e5ff8ad531786f7af0531d14bd3fcd2ad71cbe9c38b704965f2",
+      "op": "trim_strip_rot"
     },
     {
-      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/mountain-platformer-pixel-art-tileset/PNG/Background/bright/sky.png",
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Objects/fire_trap6.png",
+      "target": "assets/private/stages/stage_0/hazard_flame.png",
+      "sha256": "a72a52bbf9d9c8d4770b9ab251cf2036744fb0bb02c27c4de01e17b7ed4181ba",
+      "op": "trim_strip_rot"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Objects/fire_trap7.png",
+      "target": "assets/private/stages/stage_0/hazard_flame.png",
+      "sha256": "9d88b7bf665b35dff69be495018e12afbaff2e9d745e42232a5f18e475b1523a",
+      "op": "trim_strip_rot"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Objects/fire_trap8.png",
+      "target": "assets/private/stages/stage_0/hazard_flame.png",
+      "sha256": "830c89cf078fa0245a99639c80d76f7672389e7117292e05803a4f2069026765",
+      "op": "trim_strip_rot"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/mountain-platformer-pixel-art-tileset/PNG/Objects/tree2.png",
+      "target": "assets/private/stages/stage_0/prop_0.png",
+      "sha256": "d998c4bc83cca95d3038c4b9ebf7550a17d437fd4b306c64fc37bd4f59ec5ddd",
+      "op": "trim_strip"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/mountain-platformer-pixel-art-tileset/PNG/Objects/chest.png",
+      "target": "assets/private/stages/stage_0/prop_1.png",
+      "sha256": "ed0c13d8d33d98f4862de8f116dc1827965f3785dad0e62f4e5b7df9d86b757e",
+      "op": "trim_strip"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/dungeon-platformer-pixel-art-tileset-2/PNG/Details/torch1_1.png",
+      "target": "assets/private/stages/stage_0/lamp.png",
+      "sha256": "c73271bd1cedddf6c270253a82d79089db7f50299eb3afd477c2ca64097686ac",
+      "op": "trim_strip"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/dungeon-platformer-pixel-art-tileset-2/PNG/Details/torch1_2.png",
+      "target": "assets/private/stages/stage_0/lamp.png",
+      "sha256": "1e0082f35b0514d61e0ee077cc7b6c50e1b49558940bf41995b95e048bef1f41",
+      "op": "trim_strip"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/dungeon-platformer-pixel-art-tileset-2/PNG/Details/torch1_3.png",
+      "target": "assets/private/stages/stage_0/lamp.png",
+      "sha256": "2a643f46042d81a5e6f9f4e1466f9d2671c33267a36dd0a53f2401525412e7bb",
+      "op": "trim_strip"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/dungeon-platformer-pixel-art-tileset-2/PNG/Details/torch1_4.png",
+      "target": "assets/private/stages/stage_0/lamp.png",
+      "sha256": "c6fd64aa66d6c195022b07c66f3f3949fae2eb73123f8b2b79473a88408a0c55",
+      "op": "trim_strip"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/dungeon-platformer-pixel-art-tileset-2/PNG/Tiles_rock/tile1.png",
+      "target": "assets/private/stages/stage_1/tile_top_l.png",
+      "sha256": "f24bb69111ac40c082aecbfb336e3afe7c7f71c73145ecb193bbecf9caeb342c",
+      "op": "crop_tile"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/dungeon-platformer-pixel-art-tileset-2/PNG/Tiles_rock/tile2.png",
+      "target": "assets/private/stages/stage_1/tile_top_m.png",
+      "sha256": "bd7838915b1b9af2ebb8c214b538dc62d661b71e98bed90a231cbc0f8be20776",
+      "op": "crop_tile"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/dungeon-platformer-pixel-art-tileset-2/PNG/Tiles_rock/tile3.png",
+      "target": "assets/private/stages/stage_1/tile_top_r.png",
+      "sha256": "5b63ec57eccc098b34258e7c70c1f193f67dff0ad8ae64a9a7c477744c7cb89f",
+      "op": "crop_tile"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/dungeon-platformer-pixel-art-tileset-2/PNG/Tiles_rock/tile4.png",
+      "target": "assets/private/stages/stage_1/tile_fill_l.png",
+      "sha256": "0700c3c94fe5395de9dbfdda63a99176d1cffb2a14898771356b599707612f09",
+      "op": "crop_tile"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/dungeon-platformer-pixel-art-tileset-2/PNG/Tiles_rock/tile5.png",
+      "target": "assets/private/stages/stage_1/tile_fill_m.png",
+      "sha256": "3508814e19b6a355a8b355085d906a60f9f9355e34bf31932b92dbf655f37fc2",
+      "op": "crop_tile"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/dungeon-platformer-pixel-art-tileset-2/PNG/Tiles_rock/tile6.png",
+      "target": "assets/private/stages/stage_1/tile_fill_r.png",
+      "sha256": "e278f416667521cc7acf44691f64cf4c52b80e7483e0579d4e817d7427b3c947",
+      "op": "crop_tile"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/dungeon-platformer-pixel-art-tileset-2/PNG/Details/bridge1.png",
+      "target": "assets/private/stages/stage_1/tile_plat_l.png",
+      "sha256": "c9ac99ef65e1e7895a384187857366c0f465c6f6f958d0dd74986c70df7177b0",
+      "op": "crop_tile"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/dungeon-platformer-pixel-art-tileset-2/PNG/Details/bridge2.png",
+      "target": "assets/private/stages/stage_1/tile_plat_m.png",
+      "sha256": "c738cb75c1c690d3c4fb6ce50694461f77ed3bd55e15caf93801812b43678c22",
+      "op": "crop_tile"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/dungeon-platformer-pixel-art-tileset-2/PNG/Details/bridge3.png",
+      "target": "assets/private/stages/stage_1/tile_plat_r.png",
+      "sha256": "0d3072c3c209d58f2dbe2a6b141aebf476c7dcfbc6645b1712abf04f566b0eed",
+      "op": "crop_tile"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/dungeon-platformer-pixel-art-tileset-2/PNG/Background/Bright/bg.png",
       "target": "assets/private/stages/stage_1/bg_sky.png",
-      "sha256": "c1256ccf50678bd9a39942a5f2ef99ed0e4ce44ee4c25e1183b1dc9ec56ef6d2",
+      "sha256": "d863b4e08ea71b4b938a75098dcb95314bfe26026691c62006607098f303d6de",
       "op": "copy"
     },
     {
-      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/mountain-platformer-pixel-art-tileset/PNG/Background/bright/clouds2.png",
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/dungeon-platformer-pixel-art-tileset-2/PNG/Background/Bright/myst.png",
       "target": "assets/private/stages/stage_1/bg_clouds.png",
-      "sha256": "3f3158434a55f2fe264bd04411299e71d14c5ef6fcd5b451790a8ea7e0538082",
+      "sha256": "a4881c874a54c00d3fd09c6b7eb4ee6b599779e99612164efca56bef624ad87f",
       "op": "copy"
     },
     {
-      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/mountain-platformer-pixel-art-tileset/PNG/Background/bright/rocks.png",
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/dungeon-platformer-pixel-art-tileset-2/PNG/Background/Bright/rock1.png",
       "target": "assets/private/stages/stage_1/bg_far.png",
-      "sha256": "429036ec73533cad1a891e460938819de70a5e1e0a573208cf3ff08ddbeaeee3",
+      "sha256": "57e81c55f7861838ba1c5a68d2485081dcc710a8c85957d07910ee3461c2ec97",
       "op": "copy"
     },
     {
-      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/mountain-platformer-pixel-art-tileset/PNG/Background/bright/rocks3.png",
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/dungeon-platformer-pixel-art-tileset-2/PNG/Background/Bright/rock3.png",
       "target": "assets/private/stages/stage_1/bg_mid.png",
-      "sha256": "ba2e4167cc75dfe488b9e1f8f97defa17f6ee15a17050063fdfa7f80688ed686",
+      "sha256": "6d2ced751955cfc9c7afdb609c32a8de3c3b6d932666cff2d23a07a915413723",
       "op": "copy"
     },
     {
-      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/mountain-platformer-pixel-art-tileset/PNG/Objects/door2.png",
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/dungeon-platformer-pixel-art-tileset-2/PNG/Details/door.png",
       "target": "assets/private/stages/stage_1/portal.png",
-      "sha256": "54e77fc65ed5e77119344262fc996f1106c984ee3c0b6665285e493521f19402",
-      "op": "copy"
+      "sha256": "7b48eff19858ae44a6e6edd8feea46c09d29eb1880c581f92515e513015a355f",
+      "op": "trim_strip"
     },
     {
-      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/animated-traps-and-obstacles-pixel-art/PNG/fire_scull/fire1_1.png",
-      "target": "assets/private/stages/stage_1/hazard.png",
-      "sha256": "23f576eb58c8180cf0f809e8f829820d59e7d4dc2c8de516f63a8dceb1312bbf",
-      "op": "copy"
-    },
-    {
-      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Objects/flag1.png",
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/dungeon-platformer-pixel-art-tileset-2/PNG/Details/marker_statue2.png",
       "target": "assets/private/stages/stage_1/checkpoint.png",
-      "sha256": "a0a5be1282adb96b02d5b6cc71d90b4fafdc26f5b295e8da7e7046df1accb698",
-      "op": "pack_strip"
+      "sha256": "2ca4ca3c39698af31bbbf7d2b1c9d4dcb7abb64c31ba1964e92e6daade63e332",
+      "op": "trim_strip"
     },
     {
-      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Objects/flag2.png",
-      "target": "assets/private/stages/stage_1/checkpoint.png",
-      "sha256": "d91484522ad460dcb4d642015c6c5d1b87f2529dead7c63ae998095e729ff408",
-      "op": "pack_strip"
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Objects/big_spikes1.png",
+      "target": "assets/private/stages/stage_1/hazard_spikes.png",
+      "sha256": "842b0330120830dbaae357129e06c269e72f9ae0125c821b53061cf3e8b5c07e",
+      "op": "trim_strip"
     },
     {
-      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Objects/flag3.png",
-      "target": "assets/private/stages/stage_1/checkpoint.png",
-      "sha256": "7f48b3722e9eae9ba073eacbeb0ab0038dcc3d142faa9eed32d58230a13a76bb",
-      "op": "pack_strip"
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Objects/big_spikes2.png",
+      "target": "assets/private/stages/stage_1/hazard_spikes.png",
+      "sha256": "8d287a96d4b3fdcaac20b1eef6d988bf32d29281a001ea06daf6676e944c18ba",
+      "op": "trim_strip"
     },
     {
-      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Objects/flag4.png",
-      "target": "assets/private/stages/stage_1/checkpoint.png",
-      "sha256": "712f218ef3366906f6e053fed9c37c9b7863b77d9bbc45f5377b7317eb7c507e",
-      "op": "pack_strip"
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/dungeon-platformer-pixel-art-tileset-2/PNG/Tiles_lava/lava_tile3.png",
+      "target": "assets/private/stages/stage_1/hazard_liquid.png",
+      "sha256": "4cbe3b2e9b913ee68a08936773475e3bab611b30b044115734e9fad737be5f02",
+      "op": "trim_strip"
     },
     {
-      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Objects/flag5.png",
-      "target": "assets/private/stages/stage_1/checkpoint.png",
-      "sha256": "04b088bf934b62a0afd007739cefe8fbbe90f3b7bac792ea97c98bfa706034c5",
-      "op": "pack_strip"
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/dungeon-platformer-pixel-art-tileset-2/PNG/Tiles_lava/lava_tile4.png",
+      "target": "assets/private/stages/stage_1/hazard_liquid.png",
+      "sha256": "1195b20c2d62c65e841a00189f656645f971ae335739813eb47a7b7bf993f1f7",
+      "op": "trim_strip"
     },
     {
-      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Objects/flag6.png",
-      "target": "assets/private/stages/stage_1/checkpoint.png",
-      "sha256": "fbef99f4fac8b1a522691d452822417af0d72160e8086050135456e3036598ad",
-      "op": "pack_strip"
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Objects/fire_trap3.png",
+      "target": "assets/private/stages/stage_1/hazard_flame.png",
+      "sha256": "a301235f03e40081b78d7053ba23b67b218d944d8edb798997c6cb1907c2aab2",
+      "op": "trim_strip_rot"
     },
     {
-      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/dungeon-platformer-pixel-art-tileset/PNG/tiles/tile2.png",
-      "target": "assets/private/stages/stage_2/tile_top.png",
-      "sha256": "d3bf2c66ef195c0f7bd23d54d1df699a9de2289527c3815500159167fac747de",
-      "op": "copy"
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Objects/fire_trap4.png",
+      "target": "assets/private/stages/stage_1/hazard_flame.png",
+      "sha256": "2529d854e34392e515da8153aa81eb7c260e93b21949fa2262c65d0db05ba02f",
+      "op": "trim_strip_rot"
     },
     {
-      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/dungeon-platformer-pixel-art-tileset/PNG/dark_tiles/dark_tile14.png",
-      "target": "assets/private/stages/stage_2/tile_fill.png",
-      "sha256": "9096b04c7c2ce79a353060a23940162c39602cf913d3587d7ff59235d98ced72",
-      "op": "copy"
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Objects/fire_trap5.png",
+      "target": "assets/private/stages/stage_1/hazard_flame.png",
+      "sha256": "82ea0f34fcd12e5ff8ad531786f7af0531d14bd3fcd2ad71cbe9c38b704965f2",
+      "op": "trim_strip_rot"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Objects/fire_trap6.png",
+      "target": "assets/private/stages/stage_1/hazard_flame.png",
+      "sha256": "a72a52bbf9d9c8d4770b9ab251cf2036744fb0bb02c27c4de01e17b7ed4181ba",
+      "op": "trim_strip_rot"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Objects/fire_trap7.png",
+      "target": "assets/private/stages/stage_1/hazard_flame.png",
+      "sha256": "9d88b7bf665b35dff69be495018e12afbaff2e9d745e42232a5f18e475b1523a",
+      "op": "trim_strip_rot"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Objects/fire_trap8.png",
+      "target": "assets/private/stages/stage_1/hazard_flame.png",
+      "sha256": "830c89cf078fa0245a99639c80d76f7672389e7117292e05803a4f2069026765",
+      "op": "trim_strip_rot"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/dungeon-platformer-pixel-art-tileset-2/PNG/Details/stalagmite3.png",
+      "target": "assets/private/stages/stage_1/prop_0.png",
+      "sha256": "551e0f18551fad0e78cf9c6694d76b7ffe4ca73f216224a2dd8a4686b8d5913d",
+      "op": "trim_strip"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/dungeon-platformer-pixel-art-tileset-2/PNG/Details/chest.png",
+      "target": "assets/private/stages/stage_1/prop_1.png",
+      "sha256": "ed743650f82c9cb17aa29bc7a57a42ff2505d155e76a565f55de2b10a44daba9",
+      "op": "trim_strip"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/dungeon-platformer-pixel-art-tileset-2/PNG/Details/torch2_1.png",
+      "target": "assets/private/stages/stage_1/lamp.png",
+      "sha256": "46ab3201e05e7b27627fd47cc985eb3292b2b1198c060c935008f2ca6233a762",
+      "op": "trim_strip"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/dungeon-platformer-pixel-art-tileset-2/PNG/Details/torch2_2.png",
+      "target": "assets/private/stages/stage_1/lamp.png",
+      "sha256": "5daa71054fba015bac6ec1bbb017be3da0943f1f776a34281c536840c6966bd3",
+      "op": "trim_strip"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/dungeon-platformer-pixel-art-tileset-2/PNG/Details/torch2_3.png",
+      "target": "assets/private/stages/stage_1/lamp.png",
+      "sha256": "0f424e117118c177f230bf7074af66403bdf660edfa94e90b688e2e9fe24a12f",
+      "op": "trim_strip"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/dungeon-platformer-pixel-art-tileset-2/PNG/Details/torch2_4.png",
+      "target": "assets/private/stages/stage_1/lamp.png",
+      "sha256": "2a43ffcbce24efdf61e556676b0be9e4914b1c57f916828b1ad1ec3dcceb881f",
+      "op": "trim_strip"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/dungeon-platformer-pixel-art-tileset/PNG/tiles/tile3.png",
+      "target": "assets/private/stages/stage_2/tile_top_l.png",
+      "sha256": "9538d1ae6d7014f7947a79d903d161bcbea1e0d27986ce04ca56bdc6f7a7faaf",
+      "op": "crop_tile"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/dungeon-platformer-pixel-art-tileset/PNG/tiles/tile29.png",
+      "target": "assets/private/stages/stage_2/tile_top_m.png",
+      "sha256": "4617a54b08df984a3bd7ae7732ffc80b73caee1c0fbb5653edd053736159c7a7",
+      "op": "crop_tile"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/dungeon-platformer-pixel-art-tileset/PNG/tiles/tile4.png",
+      "target": "assets/private/stages/stage_2/tile_top_r.png",
+      "sha256": "5ff977ece7dda479ef5e800c68c3e94f43922b37aa57a2339a08775b600cf9d6",
+      "op": "crop_tile"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/dungeon-platformer-pixel-art-tileset/PNG/tiles/tile25.png",
+      "target": "assets/private/stages/stage_2/tile_fill_l.png",
+      "sha256": "68070b5fe237b1ac590290c989094932e36219fe69fe7519beeb1a713559c1ab",
+      "op": "crop_tile"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/dungeon-platformer-pixel-art-tileset/PNG/tiles/tile30.png",
+      "target": "assets/private/stages/stage_2/tile_fill_m.png",
+      "sha256": "02d6a8bee03517edfd2df7e93fb13c7f56f343302e6fd364334afabb237e8f7a",
+      "op": "crop_tile"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/dungeon-platformer-pixel-art-tileset/PNG/tiles/tile11.png",
+      "target": "assets/private/stages/stage_2/tile_fill_r.png",
+      "sha256": "f64d859e69c19f0ee58e493d713c6427a201a5a94936834f15ac328e706ce417",
+      "op": "crop_tile"
     },
     {
       "source": "packs/fantasy-platformer-game-kit-pixel-art/source/dungeon-platformer-pixel-art-tileset/PNG/Details_Objects/bridge1.png",
-      "target": "assets/private/stages/stage_2/tile_plat.png",
+      "target": "assets/private/stages/stage_2/tile_plat_l.png",
       "sha256": "2103bd8f4377bdf673a695c2bb5a2b42f0166d406e50e35ea515cf3fb0ab78bc",
-      "op": "copy"
+      "op": "crop_tile"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/dungeon-platformer-pixel-art-tileset/PNG/Details_Objects/bridge2.png",
+      "target": "assets/private/stages/stage_2/tile_plat_m.png",
+      "sha256": "0ad17b9d5e9caf862499b3832e4cb3c84464f11b70a7a98e41d0d5846a0f1668",
+      "op": "crop_tile"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/dungeon-platformer-pixel-art-tileset/PNG/Details_Objects/bridge3.png",
+      "target": "assets/private/stages/stage_2/tile_plat_r.png",
+      "sha256": "d4ba8276cc086dfe502656ea3213b06f45d5dee7701a7bc48f00f6e444d93f21",
+      "op": "crop_tile"
     },
     {
       "source": "packs/fantasy-platformer-game-kit-pixel-art/source/dungeon-platformer-pixel-art-tileset/PNG/Background/Pale/Background.png",
@@ -1985,193 +2474,295 @@
       "source": "packs/fantasy-platformer-game-kit-pixel-art/source/dungeon-platformer-pixel-art-tileset/PNG/Details_Objects/door1.png",
       "target": "assets/private/stages/stage_2/portal.png",
       "sha256": "b631f51f233f9a0ac9c32673e5cf8fa786be0702c76fcf801d0d4971eb02a4e9",
-      "op": "copy"
+      "op": "trim_strip"
     },
     {
-      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/dungeon-platformer-pixel-art-tileset/PNG/Details_Objects/spikes_platform1.png",
-      "target": "assets/private/stages/stage_2/hazard.png",
-      "sha256": "6971644a02f13d9facae0ad5febbab36ff99a470efa4ae56890dfd77126c3f6a",
-      "op": "copy"
-    },
-    {
-      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Objects/flag1.png",
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Objects/flag-pointer4.png",
       "target": "assets/private/stages/stage_2/checkpoint.png",
-      "sha256": "a0a5be1282adb96b02d5b6cc71d90b4fafdc26f5b295e8da7e7046df1accb698",
-      "op": "pack_strip"
+      "sha256": "1f197aab648a459ddfff591c41baad38cc22296f027e3fcf1765c4bb439f6fff",
+      "op": "trim_strip"
     },
     {
-      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Objects/flag2.png",
-      "target": "assets/private/stages/stage_2/checkpoint.png",
-      "sha256": "d91484522ad460dcb4d642015c6c5d1b87f2529dead7c63ae998095e729ff408",
-      "op": "pack_strip"
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Objects/big_spikes1.png",
+      "target": "assets/private/stages/stage_2/hazard_spikes.png",
+      "sha256": "842b0330120830dbaae357129e06c269e72f9ae0125c821b53061cf3e8b5c07e",
+      "op": "trim_strip"
     },
     {
-      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Objects/flag3.png",
-      "target": "assets/private/stages/stage_2/checkpoint.png",
-      "sha256": "7f48b3722e9eae9ba073eacbeb0ab0038dcc3d142faa9eed32d58230a13a76bb",
-      "op": "pack_strip"
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Objects/big_spikes2.png",
+      "target": "assets/private/stages/stage_2/hazard_spikes.png",
+      "sha256": "8d287a96d4b3fdcaac20b1eef6d988bf32d29281a001ea06daf6676e944c18ba",
+      "op": "trim_strip"
     },
     {
-      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Objects/flag4.png",
-      "target": "assets/private/stages/stage_2/checkpoint.png",
-      "sha256": "712f218ef3366906f6e053fed9c37c9b7863b77d9bbc45f5377b7317eb7c507e",
-      "op": "pack_strip"
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/dungeon-platformer-pixel-art-tileset/PNG/asid_tiles/asid_tile6.png",
+      "target": "assets/private/stages/stage_2/hazard_liquid.png",
+      "sha256": "0b2a6f7002e6e9bf627a4516b3e5885acb1328c4836d3997e9d4aae72e67a1a4",
+      "op": "trim_strip"
     },
     {
-      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Objects/flag5.png",
-      "target": "assets/private/stages/stage_2/checkpoint.png",
-      "sha256": "04b088bf934b62a0afd007739cefe8fbbe90f3b7bac792ea97c98bfa706034c5",
-      "op": "pack_strip"
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/dungeon-platformer-pixel-art-tileset/PNG/asid_tiles/asid_tile7.png",
+      "target": "assets/private/stages/stage_2/hazard_liquid.png",
+      "sha256": "c49fdb10ed21ab5950f0ba0c2f5de065110d09bf99b12b882c357e8090675701",
+      "op": "trim_strip"
     },
     {
-      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Objects/flag6.png",
-      "target": "assets/private/stages/stage_2/checkpoint.png",
-      "sha256": "fbef99f4fac8b1a522691d452822417af0d72160e8086050135456e3036598ad",
-      "op": "pack_strip"
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/dungeon-platformer-pixel-art-tileset/PNG/asid_tiles/asid_tile8.png",
+      "target": "assets/private/stages/stage_2/hazard_liquid.png",
+      "sha256": "5ea1db0c7fbb68bbafa9da591892e16a07453cf851fd9bbf716125266de70595",
+      "op": "trim_strip"
     },
     {
-      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/tiles/tile2.png",
-      "target": "assets/private/stages/stage_3/tile_top.png",
-      "sha256": "0b95a88f53845c5fa7db9349e648c394644cdda43d50acb737391fe12c2634c7",
-      "op": "copy"
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/dungeon-platformer-pixel-art-tileset/PNG/asid_tiles/asid_tile9.png",
+      "target": "assets/private/stages/stage_2/hazard_liquid.png",
+      "sha256": "e0a16249f2cf2f4286788e23e19d8fd1849ab17b0eef3978f1ccc9f31183c755",
+      "op": "trim_strip"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/dungeon-platformer-pixel-art-tileset/PNG/asid_tiles/asid_tile10.png",
+      "target": "assets/private/stages/stage_2/hazard_liquid.png",
+      "sha256": "0130bd78388f54960f518bf8c7ce7543c6efebac81722a9d9576403d3365c2be",
+      "op": "trim_strip"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Objects/fire_trap3.png",
+      "target": "assets/private/stages/stage_2/hazard_flame.png",
+      "sha256": "a301235f03e40081b78d7053ba23b67b218d944d8edb798997c6cb1907c2aab2",
+      "op": "trim_strip_rot"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Objects/fire_trap4.png",
+      "target": "assets/private/stages/stage_2/hazard_flame.png",
+      "sha256": "2529d854e34392e515da8153aa81eb7c260e93b21949fa2262c65d0db05ba02f",
+      "op": "trim_strip_rot"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Objects/fire_trap5.png",
+      "target": "assets/private/stages/stage_2/hazard_flame.png",
+      "sha256": "82ea0f34fcd12e5ff8ad531786f7af0531d14bd3fcd2ad71cbe9c38b704965f2",
+      "op": "trim_strip_rot"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Objects/fire_trap6.png",
+      "target": "assets/private/stages/stage_2/hazard_flame.png",
+      "sha256": "a72a52bbf9d9c8d4770b9ab251cf2036744fb0bb02c27c4de01e17b7ed4181ba",
+      "op": "trim_strip_rot"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Objects/fire_trap7.png",
+      "target": "assets/private/stages/stage_2/hazard_flame.png",
+      "sha256": "9d88b7bf665b35dff69be495018e12afbaff2e9d745e42232a5f18e475b1523a",
+      "op": "trim_strip_rot"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Objects/fire_trap8.png",
+      "target": "assets/private/stages/stage_2/hazard_flame.png",
+      "sha256": "830c89cf078fa0245a99639c80d76f7672389e7117292e05803a4f2069026765",
+      "op": "trim_strip_rot"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/dungeon-platformer-pixel-art-tileset/PNG/Details_Objects/big_column1.png",
+      "target": "assets/private/stages/stage_2/prop_0.png",
+      "sha256": "9bb22c1a21978c47057ada60d1345a112714ed0e946ce70f813b1664a169c91e",
+      "op": "trim_strip"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/dungeon-platformer-pixel-art-tileset/PNG/Details_Objects/stones1.png",
+      "target": "assets/private/stages/stage_2/prop_1.png",
+      "sha256": "b0a34f098977f33eb3c0d9e42b03a9876867c7e9e16a5129be78bf5a86dc947c",
+      "op": "trim_strip"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/dungeon-platformer-pixel-art-tileset/PNG/Details_Objects/candle.png",
+      "target": "assets/private/stages/stage_2/lamp.png",
+      "sha256": "4c71014ed12589ca8ea26666b3e956c32edef6e7807ccd31564c6da563fdf593",
+      "op": "trim_strip"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/tiles/tile8.png",
+      "target": "assets/private/stages/stage_3/tile_top_l.png",
+      "sha256": "6ea63de99e4d71a5d3bd1ca9110037d019aee6b202d46fad8dfc752fc0d81695",
+      "op": "crop_tile"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/tiles/tile13.png",
+      "target": "assets/private/stages/stage_3/tile_top_m.png",
+      "sha256": "292ed7daa4a3338ce788f019a8294a752159e904f263379623ccb91b6d2c5d48",
+      "op": "crop_tile"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/tiles/tile9.png",
+      "target": "assets/private/stages/stage_3/tile_top_r.png",
+      "sha256": "9d3af66ef079635fc1796ef87228ab705d312b94e3479a4aff470fd45e37693c",
+      "op": "crop_tile"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/tiles/tile17.png",
+      "target": "assets/private/stages/stage_3/tile_fill_l.png",
+      "sha256": "cdc8fd2af6628133952ea6e8a94371d9c4f82f20b4b029711f65645b443a5f04",
+      "op": "crop_tile"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/tiles/tile12.png",
+      "target": "assets/private/stages/stage_3/tile_fill_m.png",
+      "sha256": "1a0739f62a9528adb05a5ead0657501e73242a6348d01794cabc7de7c3ea7f0c",
+      "op": "crop_tile"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/tiles/tile31.png",
+      "target": "assets/private/stages/stage_3/tile_fill_r.png",
+      "sha256": "835055dc5d7e5391e8f1f56b373a5c3743f9c9a138c58f12de3ebdd36cee5ee7",
+      "op": "crop_tile"
     },
     {
       "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/tiles/tile14.png",
-      "target": "assets/private/stages/stage_3/tile_fill.png",
+      "target": "assets/private/stages/stage_3/tile_plat_l.png",
       "sha256": "cfd1451451d5a2b992f8c0b103384e74c729c69ae4ad28c2ad7b4acc8cf3db87",
-      "op": "copy"
+      "op": "crop_tile"
     },
     {
-      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Objects/bridge1.png",
-      "target": "assets/private/stages/stage_3/tile_plat.png",
-      "sha256": "becfc61eb28b2ae93c547bfd07e9b73f6fed4c671233a635b9c48328557e4979",
-      "op": "copy"
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/tiles/tile16.png",
+      "target": "assets/private/stages/stage_3/tile_plat_m.png",
+      "sha256": "7fad40a4d5c1ba52a67166c5b6aa005c6be2409ea84df1afe9d02fe7c947d0a8",
+      "op": "crop_tile"
     },
     {
-      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Background/Pale/sky.png",
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/tiles/tile15.png",
+      "target": "assets/private/stages/stage_3/tile_plat_r.png",
+      "sha256": "d0c6974be159ff3a33d6ebc418c1d24aa78e24342a671ccfc74f0c5b7da30e8b",
+      "op": "crop_tile"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Background/Bright/sky.png",
       "target": "assets/private/stages/stage_3/bg_sky.png",
-      "sha256": "fdd9b6d913c53218e1e9c52768eee935f2b313d9e870289cabb0834fa52508a2",
+      "sha256": "0ad863f10ccdc34607162f68b2dab0401a4b093adb62cd9cdfad411273d76e44",
       "op": "copy"
     },
     {
-      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Background/Pale/trees.png",
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Background/Bright/trees.png",
       "target": "assets/private/stages/stage_3/bg_clouds.png",
-      "sha256": "58552d51d6a6892c94b9363d950a1f48e956ab80e1a8d8601c4c1b7d759f8035",
+      "sha256": "ed9a322c2b53c993ed753d514cbf3e06bbdbcb6cc5fc628596280130f9502e0f",
       "op": "copy"
     },
     {
-      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Background/Pale/wall.png",
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Background/Bright/wall.png",
       "target": "assets/private/stages/stage_3/bg_far.png",
-      "sha256": "8e7dcb26fe9f3327f14d405362dad60ca3d9915fd4701f6bdc5ee21b0647eb90",
+      "sha256": "2fb602bee20f1a9cbedfcac70bcb0ba8ae2030d09db00d7c970159232f40200f",
       "op": "copy"
     },
     {
-      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Background/Pale/down.png",
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Background/Bright/down.png",
       "target": "assets/private/stages/stage_3/bg_mid.png",
-      "sha256": "20a08bb7900ff97e91ad956bbb678a650cff1dc54e30385593c48e22ef203ad0",
+      "sha256": "bddb67cd17faddb3ad4cc028c2d5bd2768cddcd5f1c95c01d6225b0794260f4f",
       "op": "copy"
     },
     {
       "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Objects/door1.png",
       "target": "assets/private/stages/stage_3/portal.png",
       "sha256": "66bc3c93be472770af68977cdfae83de81fd9befed1bd51d42d59b2046104ac4",
-      "op": "copy"
+      "op": "trim_strip"
     },
     {
-      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Objects/fire_trap1.png",
-      "target": "assets/private/stages/stage_3/hazard.png",
-      "sha256": "f4deba577e3edf9008747478d227ca5448e94d4b58bad93711c2aee2623e9943",
-      "op": "pack_strip"
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Objects/flag-pointer4.png",
+      "target": "assets/private/stages/stage_3/checkpoint.png",
+      "sha256": "1f197aab648a459ddfff591c41baad38cc22296f027e3fcf1765c4bb439f6fff",
+      "op": "trim_strip"
     },
     {
-      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Objects/fire_trap2.png",
-      "target": "assets/private/stages/stage_3/hazard.png",
-      "sha256": "191ac27f12a7843b0efa69c521d98d2359667a5163f47a60dd8a3fec753b7083",
-      "op": "pack_strip"
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Objects/big_spikes1.png",
+      "target": "assets/private/stages/stage_3/hazard_spikes.png",
+      "sha256": "842b0330120830dbaae357129e06c269e72f9ae0125c821b53061cf3e8b5c07e",
+      "op": "trim_strip"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Objects/big_spikes2.png",
+      "target": "assets/private/stages/stage_3/hazard_spikes.png",
+      "sha256": "8d287a96d4b3fdcaac20b1eef6d988bf32d29281a001ea06daf6676e944c18ba",
+      "op": "trim_strip"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/dungeon-platformer-pixel-art-tileset-2/PNG/Tiles_lava/lava_tile3.png",
+      "target": "assets/private/stages/stage_3/hazard_liquid.png",
+      "sha256": "4cbe3b2e9b913ee68a08936773475e3bab611b30b044115734e9fad737be5f02",
+      "op": "trim_strip"
+    },
+    {
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/dungeon-platformer-pixel-art-tileset-2/PNG/Tiles_lava/lava_tile4.png",
+      "target": "assets/private/stages/stage_3/hazard_liquid.png",
+      "sha256": "1195b20c2d62c65e841a00189f656645f971ae335739813eb47a7b7bf993f1f7",
+      "op": "trim_strip"
     },
     {
       "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Objects/fire_trap3.png",
-      "target": "assets/private/stages/stage_3/hazard.png",
+      "target": "assets/private/stages/stage_3/hazard_flame.png",
       "sha256": "a301235f03e40081b78d7053ba23b67b218d944d8edb798997c6cb1907c2aab2",
-      "op": "pack_strip"
+      "op": "trim_strip_rot"
     },
     {
       "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Objects/fire_trap4.png",
-      "target": "assets/private/stages/stage_3/hazard.png",
+      "target": "assets/private/stages/stage_3/hazard_flame.png",
       "sha256": "2529d854e34392e515da8153aa81eb7c260e93b21949fa2262c65d0db05ba02f",
-      "op": "pack_strip"
+      "op": "trim_strip_rot"
     },
     {
       "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Objects/fire_trap5.png",
-      "target": "assets/private/stages/stage_3/hazard.png",
+      "target": "assets/private/stages/stage_3/hazard_flame.png",
       "sha256": "82ea0f34fcd12e5ff8ad531786f7af0531d14bd3fcd2ad71cbe9c38b704965f2",
-      "op": "pack_strip"
+      "op": "trim_strip_rot"
     },
     {
       "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Objects/fire_trap6.png",
-      "target": "assets/private/stages/stage_3/hazard.png",
+      "target": "assets/private/stages/stage_3/hazard_flame.png",
       "sha256": "a72a52bbf9d9c8d4770b9ab251cf2036744fb0bb02c27c4de01e17b7ed4181ba",
-      "op": "pack_strip"
+      "op": "trim_strip_rot"
     },
     {
-      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Objects/flag1.png",
-      "target": "assets/private/stages/stage_3/checkpoint.png",
-      "sha256": "a0a5be1282adb96b02d5b6cc71d90b4fafdc26f5b295e8da7e7046df1accb698",
-      "op": "pack_strip"
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Objects/fire_trap7.png",
+      "target": "assets/private/stages/stage_3/hazard_flame.png",
+      "sha256": "9d88b7bf665b35dff69be495018e12afbaff2e9d745e42232a5f18e475b1523a",
+      "op": "trim_strip_rot"
     },
     {
-      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Objects/flag2.png",
-      "target": "assets/private/stages/stage_3/checkpoint.png",
-      "sha256": "d91484522ad460dcb4d642015c6c5d1b87f2529dead7c63ae998095e729ff408",
-      "op": "pack_strip"
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Objects/fire_trap8.png",
+      "target": "assets/private/stages/stage_3/hazard_flame.png",
+      "sha256": "830c89cf078fa0245a99639c80d76f7672389e7117292e05803a4f2069026765",
+      "op": "trim_strip_rot"
     },
     {
-      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Objects/flag3.png",
-      "target": "assets/private/stages/stage_3/checkpoint.png",
-      "sha256": "7f48b3722e9eae9ba073eacbeb0ab0038dcc3d142faa9eed32d58230a13a76bb",
-      "op": "pack_strip"
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Objects/barrel.png",
+      "target": "assets/private/stages/stage_3/prop_0.png",
+      "sha256": "c838568a5a431a5b1403ef3dc621546505764b2721fbbddabbcf82337079c693",
+      "op": "trim_strip"
     },
     {
-      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Objects/flag4.png",
-      "target": "assets/private/stages/stage_3/checkpoint.png",
-      "sha256": "712f218ef3366906f6e053fed9c37c9b7863b77d9bbc45f5377b7317eb7c507e",
-      "op": "pack_strip"
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Objects/pillar1_1.png",
+      "target": "assets/private/stages/stage_3/prop_1.png",
+      "sha256": "5ee3a64a8de953fe13b3d8fec83355d6d0f90ea1577236c9afdde5eca34bca39",
+      "op": "trim_strip"
     },
     {
-      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Objects/flag5.png",
-      "target": "assets/private/stages/stage_3/checkpoint.png",
-      "sha256": "04b088bf934b62a0afd007739cefe8fbbe90f3b7bac792ea97c98bfa706034c5",
-      "op": "pack_strip"
-    },
-    {
-      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Objects/flag6.png",
-      "target": "assets/private/stages/stage_3/checkpoint.png",
-      "sha256": "fbef99f4fac8b1a522691d452822417af0d72160e8086050135456e3036598ad",
-      "op": "pack_strip"
-    },
-    {
-      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Objects/lamp1_1.png",
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Objects/lamp3_1.png",
       "target": "assets/private/stages/stage_3/lamp.png",
-      "sha256": "ae2c9b11a7b7ba0982d79ff7feae3491fa20e5b6e005db4cd848f88a76a40439",
-      "op": "pack_strip"
+      "sha256": "22cd9a3f78f68605d2d96ce879d1590ceee93274bfdb47f49bd7a08a0ce2c777",
+      "op": "trim_strip"
     },
     {
-      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Objects/lamp1_2.png",
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Objects/lamp3_2.png",
       "target": "assets/private/stages/stage_3/lamp.png",
-      "sha256": "0d6483c2be3f9e38a78516c859008d42453f2854922a29a77a5497083277c9df",
-      "op": "pack_strip"
+      "sha256": "79769c5487ee3bdfdefa3a0ac8ab88c408b254d50fe7418eca3ed5b3bfa2d3f2",
+      "op": "trim_strip"
     },
     {
-      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Objects/lamp1_3.png",
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Objects/lamp3_3.png",
       "target": "assets/private/stages/stage_3/lamp.png",
-      "sha256": "e5e51a4f2b2703b273e5fc1e83c9a1efe4e0a142ed8feaa37c61adef6ec291ce",
-      "op": "pack_strip"
+      "sha256": "e08b4506a021321bf96b5161ce086b15df8b5c66e24f452241cb73c7caea3d11",
+      "op": "trim_strip"
     },
     {
-      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Objects/lamp1_4.png",
+      "source": "packs/fantasy-platformer-game-kit-pixel-art/source/castle-platformer-pixel-art-tileset/PNG/Objects/lamp3_4.png",
       "target": "assets/private/stages/stage_3/lamp.png",
-      "sha256": "1c4b3a9946a5e013b806ca6e197f0e1d71a85c2ca9e7cf73003401dcf6fd33ce",
-      "op": "pack_strip"
+      "sha256": "32cfe39515d6ce7b95a71d24df4f906e490eae275aa9188c2241435708f92dce",
+      "op": "trim_strip"
     },
     {
       "source": "packs/fantasy-platformer-game-kit-pixel-art/source/fantasy-platformer-game-ui/PNG/16Inner_Interface/square_border_big.png",

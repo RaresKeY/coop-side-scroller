@@ -21,8 +21,8 @@ const SLOT_COLORS := [
 	Color("7ee88f"), # P3 Emerald
 	Color("ff8fa3"), # P4 Rose
 ]
-const HERO_SCALES := [1.2, 1.2, 1.2, 1.0]
-const HERO_ANCHORS := [Vector2(64, 110), Vector2(64, 110), Vector2(64, 111), Vector2(64, 128)]
+const HERO_SCALES := [1.0, 1.05, 1.05, 1.0]
+const HERO_ANCHORS := [Vector2(64, 110), Vector2(64, 111), Vector2(64, 111), Vector2(64, 128)]
 
 static var _clips_cache: Dictionary = {}
 static var _frames_cache: Dictionary = {}
@@ -151,12 +151,30 @@ static func make_hero_frames(hclass: int) -> SpriteFrames:
 
 func configure_hero(hclass: int):
 	hero_class = clampi(hclass, 0, 3)
+	var hmeta: Dictionary = _load_clips().get("heroes", {}).get(str(hero_class), {})
 	base_scale = HERO_SCALES[hero_class]
-	anchor_default = HERO_ANCHORS[hero_class]
+	anchor_default = Vector2(
+		float(hmeta.get("anchor_x", HERO_ANCHORS[hero_class].x)),
+		float(hmeta.get("anchor_y", HERO_ANCHORS[hero_class].y))
+	)
 	sprite_frames = make_hero_frames(hero_class)
 	sampled_clip = ""
 	sampled_frame = -1
 	scale = Vector2.ONE * base_scale
+
+func _anchor_for_clip(clip: String, idx: int, texture: AtlasTexture) -> Vector2:
+	var anchor := anchor_default
+	if hero_class == 3:
+		if clip == "Attack 1" and idx < ATTACK_REGIONS.size():
+			return Vector2(idx * 128 + 76 - texture.region.position.x, 111)
+		elif clip == "Jump" and idx < JUMP_FEET.size():
+			return Vector2(anchor.x, JUMP_FEET[idx])
+		return anchor
+	var hmeta: Dictionary = _load_clips().get("heroes", {}).get(str(hero_class), {})
+	var cinfo: Dictionary = hmeta.get("clips", {}).get(clip, {})
+	if not cinfo.is_empty():
+		anchor = Vector2(float(cinfo.get("anchor_x", anchor.x)), float(cinfo.get("anchor_y", anchor.y)))
+	return anchor
 
 # Preserved for finite full-scene frame audit (no product frame controls).
 func show_frame(clip: String, index: int, feet: Vector2, facing: int):
@@ -174,12 +192,7 @@ func show_frame(clip: String, index: int, feet: Vector2, facing: int):
 	var texture := sprite_frames.get_frame_texture(clip, frame) as AtlasTexture
 	if texture == null:
 		return
-	var anchor := anchor_default
-	if hero_class == 3:
-		if clip == "Attack 1" and frame < ATTACK_REGIONS.size():
-			anchor = Vector2(frame * 128 + 76 - texture.region.position.x, 111)
-		elif clip == "Jump" and frame < JUMP_FEET.size():
-			anchor.y = JUMP_FEET[frame]
+	var anchor := _anchor_for_clip(clip, frame, texture)
 	var half := texture.get_size() * 0.5
 	offset = Vector2((half.x - anchor.x) * (-1.0 if flip_h else 1.0), half.y - anchor.y)
 	position = feet
@@ -250,7 +263,7 @@ func present(state: Dictionary, is_local: bool = true, options: Dictionary = {})
 	var count := maxi(1, sprite_frames.get_frame_count(clip)) if sprite_frames != null and sprite_frames.has_animation(clip) else 1
 	var index := 0
 
-	if anim_id == 3 or anim_id == 7:
+	if anim_id == 3:
 		if hero_class == 3 and sprite_frames != null and count >= 5:
 			var attack_age := clampi(24 - roundi(float(state.get("attack", 0.0)) * 60.0), 0, 23)
 			while index < ATTACK_ENDS.size() - 1 and attack_age >= ATTACK_ENDS[index]:
@@ -258,6 +271,10 @@ func present(state: Dictionary, is_local: bool = true, options: Dictionary = {})
 		else:
 			var attack_t := clampf(1.0 - float(state.get("attack", 0.0)) / 0.4, 0.0, 0.999)
 			index = clampi(int(attack_t * count), 0, count - 1)
+	elif anim_id == 7:
+		# EC2_ANIM_CAST has no melee attack countdown; animate smoothly across Attack 1 using age.
+		var cast_spd := sprite_frames.get_animation_speed(clip) if sprite_frames != null and sprite_frames.has_animation(clip) else 14.0
+		index = int(age * cast_spd / 60.0) % count
 	elif anim_id == 2:
 		if hero_class == 3 and count >= 13:
 			if age < 3 and vy < -4.5: index = age

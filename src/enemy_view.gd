@@ -102,7 +102,21 @@ func configure_enemy(archetype: int, stage_index: int = 0):
 	_base_scale = float(emeta.get("scale", 1.0))
 	sprite.scale = Vector2.ONE * _base_scale
 	sprite.sprite_frames = make_enemy_frames(key)
-	_hp_bar_y = -112.0 if archetype == 4 else (-92.0 if archetype == 2 else -74.0)
+	if archetype == 4:
+		_hp_bar_y = -124.0
+	elif archetype == 2:
+		_hp_bar_y = -92.0
+	elif archetype == 1:
+		_hp_bar_y = -68.0
+	else:
+		_hp_bar_y = -74.0
+
+func _anchor_for_clip(clip: String) -> Vector2:
+	var emeta: Dictionary = _load_clips().get("enemies", {}).get(_rig_key, {})
+	var cinfo: Dictionary = emeta.get("clips", {}).get(clip, {})
+	if not cinfo.is_empty():
+		return Vector2(float(cinfo.get("anchor_x", _anchor.x)), float(cinfo.get("anchor_y", _anchor.y)))
+	return _anchor
 
 func spawn_damage_number(amount: int, color: Color = Color("fff2c6")):
 	if _dmg_nums.size() >= MAX_DAMAGE_NUMBERS:
@@ -153,32 +167,55 @@ func present(state: Dictionary, stage_index: int = 0, options: Dictionary = {}):
 	_poise_ratio = clampf(poise / maxf(1.0, max_poise), 0.0, 1.0) if max_poise > 0.0 else 0.0
 	_staggered = bool(state.get("staggered", false)) or int(state.get("stagger_ticks", 0)) > 0
 
-	# Update animation state
+	# Update animation state (prefer explicit C++ fsm when present; fall back to legacy state)
 	var st := int(state.get("state", state.get("animation", 0)))
-	if st != _last_state:
+	var fsm := int(state.get("fsm", -1))
+	var hurt_ticks := int(state.get("hurt_ticks", 0))
+	var is_dead := (hp <= 0.0) or (fsm == 7) or (fsm == -1 and st == 6)
+	var is_hurt := (not is_dead) and (_staggered or hurt_ticks > 0 or fsm == 6 or (fsm == -1 and st in [4, 5]))
+	var is_windup := (not is_dead) and (not is_hurt) and (fsm == 3)
+	var is_attack := (not is_dead) and (not is_hurt) and (not is_windup) and (fsm == 4 or (fsm == -1 and st in [2, 3]))
+	var is_walk := (not is_dead) and (not is_hurt) and (not is_windup) and (not is_attack) and (fsm in [1, 2] or (fsm == -1 and st == 1))
+
+	var state_key := 7 if is_dead else (6 if is_hurt else (3 if is_windup else (4 if is_attack else (1 if is_walk else 0))))
+	if state_key != _last_state:
 		_age = 0
-		_last_state = st
+		_last_state = state_key
 	else:
 		_age += 1
 
-	var clip_order := ["Idle", "Walk", "Attack", "Attack", "Hurt", "Hurt", "Dead"]
-	var clip: String = clip_order[clampi(st, 0, clip_order.size() - 1)]
-	if _staggered and sprite.sprite_frames != null and sprite.sprite_frames.has_animation("Hurt"):
+	var clip := "Idle"
+	if is_dead:
+		clip = "Dead"
+	elif is_hurt:
 		clip = "Hurt"
+	elif is_windup or is_attack:
+		clip = "Attack"
+	elif is_walk:
+		clip = "Walk"
+
 	if sprite.sprite_frames == null or not sprite.sprite_frames.has_animation(clip):
 		clip = "Idle"
 	if sprite.sprite_frames != null and sprite.sprite_frames.has_animation(clip):
 		var count := maxi(1, sprite.sprite_frames.get_frame_count(clip))
 		var spd := sprite.sprite_frames.get_animation_speed(clip)
-		var fidx := mini(int(_age * spd / 60.0), count - 1) if clip == "Dead" else int(_age * spd / 60.0) % count
+		var fidx := 0
+		if is_windup:
+			# Hold telegraph anticipation pose during WINDUP (fsm == 3) instead of swinging early.
+			fidx = 0
+		elif clip == "Dead":
+			fidx = mini(int(_age * spd / 60.0), count - 1)
+		else:
+			fidx = int(_age * spd / 60.0) % count
 		if sprite.animation != clip:
 			sprite.animation = clip
 		sprite.frame = fidx
 		sprite.flip_h = int(state.get("facing", state.get("face", -1))) < 0
 		var tex := sprite.sprite_frames.get_frame_texture(clip, fidx) as AtlasTexture
 		if tex != null:
+			var anchor := _anchor_for_clip(clip)
 			var half := tex.get_size() * 0.5
-			sprite.offset = Vector2((half.x - _anchor.x) * (-1.0 if sprite.flip_h else 1.0), half.y - _anchor.y)
+			sprite.offset = Vector2((half.x - anchor.x) * (-1.0 if sprite.flip_h else 1.0), half.y - anchor.y)
 			var sz := tex.atlas.get_size()
 			var r := tex.region
 			_shader_mat.set_shader_parameter(
@@ -189,8 +226,16 @@ func present(state: Dictionary, stage_index: int = 0, options: Dictionary = {}):
 	var max_flash := 0.45 if low_flash else 0.95
 	var fval := clampf(_flash_sec / (0.04 if low_flash else 0.06), 0.0, 1.0) * max_flash
 	_shader_mat.set_shader_parameter("flash_amount", fval)
-	_shader_mat.set_shader_parameter("rim_color", Color("ffaa33") if _staggered else Color("ffffff", 0.0))
-	_shader_mat.set_shader_parameter("rim_strength", 0.65 if _staggered else 0.0)
+	if is_windup:
+		var pulse := 0.5 + 0.5 * sin(float(_age) * 0.65)
+		_shader_mat.set_shader_parameter("rim_color", Color("ffb830"))
+		_shader_mat.set_shader_parameter("rim_strength", 0.45 + 0.40 * pulse)
+	elif _staggered:
+		_shader_mat.set_shader_parameter("rim_color", Color("ffaa33"))
+		_shader_mat.set_shader_parameter("rim_strength", 0.65)
+	else:
+		_shader_mat.set_shader_parameter("rim_color", Color("ffffff", 0.0))
+		_shader_mat.set_shader_parameter("rim_strength", 0.0)
 	_shader_mat.set_shader_parameter("alpha_mul", 0.35 if hp <= 0.0 and _age > 24 else 1.0)
 
 	# Advance floating damage numbers

@@ -22,6 +22,14 @@ Each player tracks: `slot, active, hero_class (0..3), x, y, vx, vy, facing (±1)
 - bit 4 (`EC2_INPUT_NEXT_WEAPON`): Next weapon
 - bit 5 (`EC2_INPUT_PING`): Context Ping / Dash
 
+### Movement, Grounding & Collision
+
+- Jump velocity: `PLAYER_JUMP_VY = -11600`, `GRAVITY_RISE = 440`, `GRAVITY_FALL = 640` (~`147 px` held-jump apex). Every platform climb step across Stages `0..3` is `<= 112 px` with solid pit floors flush beneath every gap hazard (preventing void pit double-dipping).
+- One-way drop-through: pressing jump edge while grounded solely on `EC2_PLAT_ONE_WAY` with `aim_y > 600` starts a `10`-tick drop-through ignore timer so feet pass cleanly below `pl.y`; never drops through `EC2_PLAT_SOLID`.
+- Solid wall X push-out resolves approaching edges and falls back to center comparison (`old_x < pl.x + pl.w / 2`) for already-overlapping actors so knockback/dash cannot clip into walls. Downward landing evaluates all platforms and picks the highest crossed surface (`min pl.y`).
+- Ground enemies (`WALKER`, `FIRE_BRUTE`, `NECROMANCER`, `BOSS`) apply gravity and ground onto supporting platforms; patrol bounds are clamped strictly inset by `e.width / 2` inside the supporting platform.
+- Enemy projectiles (`owner_slot == 0`) collide against `EC2_PLAT_SOLID` platforms via swept segment-vs-AABB checks, emitting `EC2_EVENT_IMPACT` and terminating before reaching players behind stone walls.
+
 ### Game Design Tricks (Authoritative C++)
 
 - **#01 Coyote time**: `5` ticks after leaving a ledge; cleared on takeoff.
@@ -40,7 +48,7 @@ Each player tracks: `slot, active, hero_class (0..3), x, y, vx, vy, facing (±1)
 - **2: Catacomb Depths** — multi-level corridors, timed spikes/flame vents, Necromancers + Fire Brutes, Checkpoint, Crypt Necromancer Boss (`tier 2`).
 - **3: Ember Citadel** — gauntlet + multi-phase Citadel Boss (`tier 3`, phases 1–3 by HP threshold) opening the final Victory portal.
 
-Exact platform rects, hazard rects (including timed hazard phase), checkpoint, portal, and bounds are exposed via `ec_v2_query`.
+Exact platform rects, hazard rects (including timed hazard phase), mid-stage checkpoint (`query(0,0,3)` = `st.checkpoint_x`, `query(0,0,4)` = `st.checkpoint_y + st.checkpoint_h`, independent of respawn tracking prior to activation), portal, and bounds are exposed via `ec_v2_query`.
 
 ### 60-Weapon Authoritative Table
 

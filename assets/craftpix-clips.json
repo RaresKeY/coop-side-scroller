@@ -81,7 +81,7 @@
       "cell_h": 128,
       "anchor_x": 64,
       "anchor_y": 110,
-      "scale": 1.2,
+      "scale": 1.0,
       "clips": {
         "Idle": {
           "frames": [
@@ -109,7 +109,7 @@
           "cell_w": 128,
           "cell_h": 128,
           "anchor_x": 64,
-          "anchor_y": 110
+          "anchor_y": 112
         },
         "Run": {
           "frames": [
@@ -165,7 +165,7 @@
           "cell_w": 128,
           "cell_h": 128,
           "anchor_x": 64,
-          "anchor_y": 110
+          "anchor_y": 111
         },
         "Dead": {
           "frames": [
@@ -183,7 +183,7 @@
           "cell_w": 128,
           "cell_h": 128,
           "anchor_x": 64,
-          "anchor_y": 110
+          "anchor_y": 127
         }
       }
     },
@@ -192,8 +192,8 @@
       "cell_w": 128,
       "cell_h": 128,
       "anchor_x": 64,
-      "anchor_y": 110,
-      "scale": 1.2,
+      "anchor_y": 111,
+      "scale": 1.05,
       "clips": {
         "Idle": {
           "frames": [
@@ -208,7 +208,7 @@
           "cell_w": 128,
           "cell_h": 128,
           "anchor_x": 64,
-          "anchor_y": 110
+          "anchor_y": 111
         },
         "Walk": {
           "frames": [
@@ -222,7 +222,7 @@
           "cell_w": 128,
           "cell_h": 128,
           "anchor_x": 64,
-          "anchor_y": 110
+          "anchor_y": 112
         },
         "Run": {
           "frames": [
@@ -280,7 +280,7 @@
           "cell_w": 128,
           "cell_h": 128,
           "anchor_x": 64,
-          "anchor_y": 110
+          "anchor_y": 111
         },
         "Dead": {
           "frames": [
@@ -298,7 +298,7 @@
           "cell_w": 128,
           "cell_h": 128,
           "anchor_x": 64,
-          "anchor_y": 110
+          "anchor_y": 127
         }
       }
     },
@@ -308,7 +308,7 @@
       "cell_h": 128,
       "anchor_x": 64,
       "anchor_y": 111,
-      "scale": 1.2,
+      "scale": 1.05,
       "clips": {
         "Idle": {
           "frames": [
@@ -338,7 +338,7 @@
           "cell_w": 128,
           "cell_h": 128,
           "anchor_x": 64,
-          "anchor_y": 111
+          "anchor_y": 112
         },
         "Run": {
           "frames": [
@@ -354,7 +354,7 @@
           "cell_w": 128,
           "cell_h": 128,
           "anchor_x": 64,
-          "anchor_y": 111
+          "anchor_y": 110
         },
         "Jump": {
           "frames": [
@@ -369,7 +369,7 @@
           "cell_w": 128,
           "cell_h": 128,
           "anchor_x": 64,
-          "anchor_y": 111
+          "anchor_y": 110
         },
         "Attack 1": {
           "frames": [
@@ -384,7 +384,7 @@
           "cell_w": 128,
           "cell_h": 128,
           "anchor_x": 64,
-          "anchor_y": 111
+          "anchor_y": 110
         },
         "Hurt": {
           "frames": [
@@ -414,7 +414,7 @@
           "cell_w": 128,
           "cell_h": 128,
           "anchor_x": 64,
-          "anchor_y": 111
+          "anchor_y": 127
         }
       }
     },
@@ -548,26 +548,22 @@
   },
   "enemies": {
     "walker": {
-      "cell_w": 128,
-      "cell_h": 128,
-      "anchor_x": 64,
-      "anchor_y": 128,
-      "scale": 1.0,
+      "cell_w": 192,
+      "cell_h": 140,
+      "anchor_x": 74,
+      "anchor_y": 136,
+      "scale": 0.62,
       "clips": {
         "Idle": {
           "frames": [
             0,
             1,
-            2,
-            3,
-            4,
-            5,
-            6
+            2
           ],
-          "cell_w": 128,
-          "cell_h": 128,
-          "anchor_x": 64,
-          "anchor_y": 128
+          "cell_w": 192,
+          "cell_h": 140,
+          "anchor_x": 74,
+          "anchor_y": 136
         },
         "Walk": {
           "frames": [
@@ -576,36 +572,12 @@
             2,
             3,
             4,
-            5,
-            6,
-            7,
-            8,
-            9,
-            10
+            5
           ],
-          "cell_w": 128,
-          "cell_h": 128,
-          "anchor_x": 64,
-          "anchor_y": 128
-        },
-        "Run": {
-          "frames": [
-            0,
-            1,
-            2,
-            3,
-            4,
-            5,
-            6,
-            7,
-            8,
-            9,
-            10
-          ],
-          "cell_w": 128,
-          "cell_h": 128,
-          "anchor_x": 64,
-          "anchor_y": 128
+          "cell_w": 192,
+          "cell_h": 140,
+          "anchor_x": 74,
+          "anchor_y": 137
         },
         "Attack": {
           "frames": [
@@ -614,22 +586,20 @@
             2,
             3
           ],
-          "cell_w": 128,
-          "cell_h": 128,
-          "anchor_x": 64,
-          "anchor_y": 128
+          "cell_w": 192,
+          "cell_h": 140,
+          "anchor_x": 74,
+          "anchor_y": 135
         },
         "Hurt": {
           "frames": [
             0,
-            1,
-            2,
-            3
+            1
           ],
-          "cell_w": 128,
-          "cell_h": 128,
-          "anchor_x": 64,
-          "anchor_y": 128
+          "cell_w": 192,
+          "cell_h": 140,
+          "anchor_x": 74,
+          "anchor_y": 137
         },
         "Dead": {
           "frames": [
@@ -640,49 +610,54 @@
             4,
             5
           ],
-          "cell_w": 128,
-          "cell_h": 128,
-          "anchor_x": 64,
-          "anchor_y": 128
+          "cell_w": 192,
+          "cell_h": 140,
+          "anchor_x": 74,
+          "anchor_y": 137
         }
       }
     },
     "drone": {
-      "cell_w": 128,
-      "cell_h": 128,
-      "anchor_x": 64,
-      "anchor_y": 76,
-      "scale": 1.15,
+      "cell_w": 152,
+      "cell_h": 88,
+      "anchor_x": 60,
+      "anchor_y": 79,
+      "scale": 0.85,
       "clips": {
         "Idle": {
-          "frames": [
-            0
-          ],
-          "cell_w": 128,
-          "cell_h": 128,
-          "anchor_x": 64,
-          "anchor_y": 76
-        },
-        "Walk": {
-          "frames": [
-            0
-          ],
-          "cell_w": 128,
-          "cell_h": 128,
-          "anchor_x": 64,
-          "anchor_y": 76
-        },
-        "Attack": {
           "frames": [
             0,
             1,
             2,
             3
           ],
-          "cell_w": 128,
-          "cell_h": 128,
-          "anchor_x": 64,
-          "anchor_y": 76
+          "cell_w": 152,
+          "cell_h": 88,
+          "anchor_x": 60,
+          "anchor_y": 79
+        },
+        "Walk": {
+          "frames": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "cell_w": 152,
+          "cell_h": 88,
+          "anchor_x": 60,
+          "anchor_y": 79
+        },
+        "Attack": {
+          "frames": [
+            0,
+            1,
+            2
+          ],
+          "cell_w": 152,
+          "cell_h": 88,
+          "anchor_x": 60,
+          "anchor_y": 80
         },
         "Hurt": {
           "frames": [
@@ -690,31 +665,32 @@
             1,
             2
           ],
-          "cell_w": 128,
-          "cell_h": 128,
-          "anchor_x": 64,
-          "anchor_y": 76
+          "cell_w": 152,
+          "cell_h": 88,
+          "anchor_x": 60,
+          "anchor_y": 80
         },
         "Dead": {
           "frames": [
+            0,
             1,
             2,
             3,
             4
           ],
-          "cell_w": 128,
-          "cell_h": 128,
-          "anchor_x": 64,
-          "anchor_y": 76
+          "cell_w": 152,
+          "cell_h": 88,
+          "anchor_x": 60,
+          "anchor_y": 72
         }
       }
     },
     "brute": {
-      "cell_w": 256,
-      "cell_h": 256,
-      "anchor_x": 128,
-      "anchor_y": 180,
-      "scale": 0.65,
+      "cell_w": 192,
+      "cell_h": 128,
+      "anchor_x": 72,
+      "anchor_y": 118,
+      "scale": 0.78,
       "clips": {
         "Idle": {
           "frames": [
@@ -722,10 +698,10 @@
             1,
             2
           ],
-          "cell_w": 256,
-          "cell_h": 256,
-          "anchor_x": 128,
-          "anchor_y": 180
+          "cell_w": 192,
+          "cell_h": 128,
+          "anchor_x": 72,
+          "anchor_y": 118
         },
         "Walk": {
           "frames": [
@@ -736,10 +712,10 @@
             4,
             5
           ],
-          "cell_w": 256,
-          "cell_h": 256,
-          "anchor_x": 128,
-          "anchor_y": 181
+          "cell_w": 192,
+          "cell_h": 128,
+          "anchor_x": 72,
+          "anchor_y": 119
         },
         "Attack": {
           "frames": [
@@ -750,10 +726,10 @@
             4,
             5
           ],
-          "cell_w": 256,
-          "cell_h": 256,
-          "anchor_x": 128,
-          "anchor_y": 186
+          "cell_w": 192,
+          "cell_h": 128,
+          "anchor_x": 72,
+          "anchor_y": 124
         },
         "Hurt": {
           "frames": [
@@ -761,10 +737,10 @@
             1,
             2
           ],
-          "cell_w": 256,
-          "cell_h": 256,
-          "anchor_x": 128,
-          "anchor_y": 180
+          "cell_w": 192,
+          "cell_h": 128,
+          "anchor_x": 72,
+          "anchor_y": 118
         },
         "Dead": {
           "frames": [
@@ -773,21 +749,32 @@
             2,
             3
           ],
-          "cell_w": 256,
-          "cell_h": 256,
-          "anchor_x": 128,
-          "anchor_y": 184
+          "cell_w": 192,
+          "cell_h": 128,
+          "anchor_x": 72,
+          "anchor_y": 122
         }
       }
     },
     "caster": {
-      "cell_w": 128,
-      "cell_h": 128,
-      "anchor_x": 64,
-      "anchor_y": 128,
-      "scale": 1.05,
+      "cell_w": 148,
+      "cell_h": 80,
+      "anchor_x": 58,
+      "anchor_y": 73,
+      "scale": 0.95,
       "clips": {
         "Idle": {
+          "frames": [
+            0,
+            1,
+            2
+          ],
+          "cell_w": 148,
+          "cell_h": 80,
+          "anchor_x": 58,
+          "anchor_y": 73
+        },
+        "Walk": {
           "frames": [
             0,
             1,
@@ -796,62 +783,51 @@
             4,
             5
           ],
-          "cell_w": 128,
-          "cell_h": 128,
-          "anchor_x": 64,
-          "anchor_y": 128
-        },
-        "Walk": {
-          "frames": [
-            2,
-            3
-          ],
-          "cell_w": 128,
-          "cell_h": 128,
-          "anchor_x": 64,
-          "anchor_y": 128
+          "cell_w": 148,
+          "cell_h": 80,
+          "anchor_x": 58,
+          "anchor_y": 74
         },
         "Attack": {
           "frames": [
             0,
             1,
             2,
-            3,
-            4,
-            5,
-            6,
-            7,
-            8
+            3
           ],
-          "cell_w": 128,
-          "cell_h": 128,
-          "anchor_x": 64,
-          "anchor_y": 128
+          "cell_w": 148,
+          "cell_h": 80,
+          "anchor_x": 58,
+          "anchor_y": 74
         },
         "Hurt": {
           "frames": [
-            0
+            0,
+            1
           ],
-          "cell_w": 128,
-          "cell_h": 128,
-          "anchor_x": 64,
-          "anchor_y": 128
+          "cell_w": 148,
+          "cell_h": 80,
+          "anchor_x": 58,
+          "anchor_y": 73
         },
         "Dead": {
           "frames": [
-            0
+            0,
+            1,
+            2,
+            3
           ],
-          "cell_w": 128,
-          "cell_h": 128,
-          "anchor_x": 64,
-          "anchor_y": 128
+          "cell_w": 148,
+          "cell_h": 80,
+          "anchor_x": 58,
+          "anchor_y": 75
         }
       }
     },
     "boss_0": {
       "cell_w": 256,
       "cell_h": 256,
-      "anchor_x": 128,
+      "anchor_x": 108,
       "anchor_y": 207,
       "scale": 1.0,
       "clips": {
@@ -863,7 +839,7 @@
           ],
           "cell_w": 256,
           "cell_h": 256,
-          "anchor_x": 128,
+          "anchor_x": 108,
           "anchor_y": 207
         },
         "Walk": {
@@ -877,7 +853,7 @@
           ],
           "cell_w": 256,
           "cell_h": 256,
-          "anchor_x": 128,
+          "anchor_x": 108,
           "anchor_y": 207
         },
         "Attack": {
@@ -891,7 +867,7 @@
           ],
           "cell_w": 256,
           "cell_h": 256,
-          "anchor_x": 128,
+          "anchor_x": 108,
           "anchor_y": 207
         },
         "Anger": {
@@ -904,7 +880,7 @@
           ],
           "cell_w": 256,
           "cell_h": 256,
-          "anchor_x": 128,
+          "anchor_x": 108,
           "anchor_y": 207
         },
         "Hurt": {
@@ -914,7 +890,7 @@
           ],
           "cell_w": 256,
           "cell_h": 256,
-          "anchor_x": 128,
+          "anchor_x": 108,
           "anchor_y": 207
         },
         "Dead": {
@@ -928,7 +904,7 @@
           ],
           "cell_w": 256,
           "cell_h": 256,
-          "anchor_x": 128,
+          "anchor_x": 108,
           "anchor_y": 210
         }
       }
@@ -936,7 +912,7 @@
     "boss_1": {
       "cell_w": 256,
       "cell_h": 256,
-      "anchor_x": 128,
+      "anchor_x": 108,
       "anchor_y": 206,
       "scale": 1.0,
       "clips": {
@@ -948,7 +924,7 @@
           ],
           "cell_w": 256,
           "cell_h": 256,
-          "anchor_x": 128,
+          "anchor_x": 108,
           "anchor_y": 206
         },
         "Walk": {
@@ -962,7 +938,7 @@
           ],
           "cell_w": 256,
           "cell_h": 256,
-          "anchor_x": 128,
+          "anchor_x": 108,
           "anchor_y": 206
         },
         "Attack": {
@@ -976,7 +952,7 @@
           ],
           "cell_w": 256,
           "cell_h": 256,
-          "anchor_x": 128,
+          "anchor_x": 108,
           "anchor_y": 207
         },
         "Anger": {
@@ -989,7 +965,7 @@
           ],
           "cell_w": 256,
           "cell_h": 256,
-          "anchor_x": 128,
+          "anchor_x": 108,
           "anchor_y": 208
         },
         "Hurt": {
@@ -999,7 +975,7 @@
           ],
           "cell_w": 256,
           "cell_h": 256,
-          "anchor_x": 128,
+          "anchor_x": 108,
           "anchor_y": 206
         },
         "Dead": {
@@ -1013,7 +989,7 @@
           ],
           "cell_w": 256,
           "cell_h": 256,
-          "anchor_x": 128,
+          "anchor_x": 108,
           "anchor_y": 210
         }
       }
@@ -1021,7 +997,7 @@
     "boss_2": {
       "cell_w": 256,
       "cell_h": 256,
-      "anchor_x": 128,
+      "anchor_x": 108,
       "anchor_y": 192,
       "scale": 1.0,
       "clips": {
@@ -1033,7 +1009,7 @@
           ],
           "cell_w": 256,
           "cell_h": 256,
-          "anchor_x": 128,
+          "anchor_x": 108,
           "anchor_y": 192
         },
         "Walk": {
@@ -1047,7 +1023,7 @@
           ],
           "cell_w": 256,
           "cell_h": 256,
-          "anchor_x": 128,
+          "anchor_x": 108,
           "anchor_y": 192
         },
         "Attack": {
@@ -1061,7 +1037,7 @@
           ],
           "cell_w": 256,
           "cell_h": 256,
-          "anchor_x": 128,
+          "anchor_x": 108,
           "anchor_y": 192
         },
         "Anger": {
@@ -1074,7 +1050,7 @@
           ],
           "cell_w": 256,
           "cell_h": 256,
-          "anchor_x": 128,
+          "anchor_x": 108,
           "anchor_y": 192
         },
         "Hurt": {
@@ -1084,7 +1060,7 @@
           ],
           "cell_w": 256,
           "cell_h": 256,
-          "anchor_x": 128,
+          "anchor_x": 108,
           "anchor_y": 193
         },
         "Dead": {
@@ -1098,7 +1074,7 @@
           ],
           "cell_w": 256,
           "cell_h": 256,
-          "anchor_x": 128,
+          "anchor_x": 108,
           "anchor_y": 193
         }
       }
@@ -1107,8 +1083,17 @@
   "stages": {
     "0": {
       "name": "Verdant Ruins",
-      "tile_size": 64,
+      "tile_size": 32,
       "tiles": {
+        "top_l": "res://assets/private/stages/stage_0/tile_top_l.png",
+        "top_m": "res://assets/private/stages/stage_0/tile_top_m.png",
+        "top_r": "res://assets/private/stages/stage_0/tile_top_r.png",
+        "fill_l": "res://assets/private/stages/stage_0/tile_fill_l.png",
+        "fill_m": "res://assets/private/stages/stage_0/tile_fill_m.png",
+        "fill_r": "res://assets/private/stages/stage_0/tile_fill_r.png",
+        "plat_l": "res://assets/private/stages/stage_0/tile_plat_l.png",
+        "plat_m": "res://assets/private/stages/stage_0/tile_plat_m.png",
+        "plat_r": "res://assets/private/stages/stage_0/tile_plat_r.png",
         "top": "res://assets/private/stages/stage_0/tile_top.png",
         "fill": "res://assets/private/stages/stage_0/tile_fill.png",
         "plat": "res://assets/private/stages/stage_0/tile_plat.png"
@@ -1120,13 +1105,71 @@
         "res://assets/private/stages/stage_0/bg_mid.png"
       ],
       "portal": "res://assets/private/stages/stage_0/portal.png",
+      "portal_meta": {
+        "frame_count": 1,
+        "frame_w": 114,
+        "frame_h": 113,
+        "path": "res://assets/private/stages/stage_0/portal.png"
+      },
+      "checkpoint": "res://assets/private/stages/stage_0/checkpoint.png",
+      "checkpoint_meta": {
+        "frame_count": 1,
+        "frame_w": 28,
+        "frame_h": 44,
+        "path": "res://assets/private/stages/stage_0/checkpoint.png"
+      },
       "hazard": "res://assets/private/stages/stage_0/hazard.png",
-      "checkpoint": "res://assets/private/stages/stage_0/checkpoint.png"
+      "hazard_spikes": {
+        "frame_count": 1,
+        "frame_w": 108,
+        "frame_h": 76,
+        "path": "res://assets/private/stages/stage_0/hazard_spikes.png"
+      },
+      "hazard_liquid": {
+        "frame_count": 4,
+        "frame_w": 64,
+        "frame_h": 54,
+        "path": "res://assets/private/stages/stage_0/hazard_liquid.png"
+      },
+      "hazard_flame": {
+        "frame_count": 6,
+        "frame_w": 35,
+        "frame_h": 124,
+        "path": "res://assets/private/stages/stage_0/hazard_flame.png"
+      },
+      "prop_0": {
+        "frame_count": 1,
+        "frame_w": 128,
+        "frame_h": 104,
+        "path": "res://assets/private/stages/stage_0/prop_0.png"
+      },
+      "prop_1": {
+        "frame_count": 1,
+        "frame_w": 32,
+        "frame_h": 32,
+        "path": "res://assets/private/stages/stage_0/prop_1.png"
+      },
+      "lamp": "res://assets/private/stages/stage_0/lamp.png",
+      "lamp_meta": {
+        "frame_count": 4,
+        "frame_w": 43,
+        "frame_h": 43,
+        "path": "res://assets/private/stages/stage_0/lamp.png"
+      }
     },
     "1": {
       "name": "Mountain Pass",
-      "tile_size": 64,
+      "tile_size": 32,
       "tiles": {
+        "top_l": "res://assets/private/stages/stage_1/tile_top_l.png",
+        "top_m": "res://assets/private/stages/stage_1/tile_top_m.png",
+        "top_r": "res://assets/private/stages/stage_1/tile_top_r.png",
+        "fill_l": "res://assets/private/stages/stage_1/tile_fill_l.png",
+        "fill_m": "res://assets/private/stages/stage_1/tile_fill_m.png",
+        "fill_r": "res://assets/private/stages/stage_1/tile_fill_r.png",
+        "plat_l": "res://assets/private/stages/stage_1/tile_plat_l.png",
+        "plat_m": "res://assets/private/stages/stage_1/tile_plat_m.png",
+        "plat_r": "res://assets/private/stages/stage_1/tile_plat_r.png",
         "top": "res://assets/private/stages/stage_1/tile_top.png",
         "fill": "res://assets/private/stages/stage_1/tile_fill.png",
         "plat": "res://assets/private/stages/stage_1/tile_plat.png"
@@ -1138,13 +1181,71 @@
         "res://assets/private/stages/stage_1/bg_mid.png"
       ],
       "portal": "res://assets/private/stages/stage_1/portal.png",
+      "portal_meta": {
+        "frame_count": 1,
+        "frame_w": 64,
+        "frame_h": 85,
+        "path": "res://assets/private/stages/stage_1/portal.png"
+      },
+      "checkpoint": "res://assets/private/stages/stage_1/checkpoint.png",
+      "checkpoint_meta": {
+        "frame_count": 1,
+        "frame_w": 31,
+        "frame_h": 60,
+        "path": "res://assets/private/stages/stage_1/checkpoint.png"
+      },
       "hazard": "res://assets/private/stages/stage_1/hazard.png",
-      "checkpoint": "res://assets/private/stages/stage_1/checkpoint.png"
+      "hazard_spikes": {
+        "frame_count": 2,
+        "frame_w": 64,
+        "frame_h": 50,
+        "path": "res://assets/private/stages/stage_1/hazard_spikes.png"
+      },
+      "hazard_liquid": {
+        "frame_count": 2,
+        "frame_w": 64,
+        "frame_h": 47,
+        "path": "res://assets/private/stages/stage_1/hazard_liquid.png"
+      },
+      "hazard_flame": {
+        "frame_count": 6,
+        "frame_w": 35,
+        "frame_h": 124,
+        "path": "res://assets/private/stages/stage_1/hazard_flame.png"
+      },
+      "prop_0": {
+        "frame_count": 1,
+        "frame_w": 34,
+        "frame_h": 64,
+        "path": "res://assets/private/stages/stage_1/prop_0.png"
+      },
+      "prop_1": {
+        "frame_count": 1,
+        "frame_w": 40,
+        "frame_h": 35,
+        "path": "res://assets/private/stages/stage_1/prop_1.png"
+      },
+      "lamp": "res://assets/private/stages/stage_1/lamp.png",
+      "lamp_meta": {
+        "frame_count": 4,
+        "frame_w": 55,
+        "frame_h": 57,
+        "path": "res://assets/private/stages/stage_1/lamp.png"
+      }
     },
     "2": {
       "name": "Catacomb Depths",
-      "tile_size": 64,
+      "tile_size": 32,
       "tiles": {
+        "top_l": "res://assets/private/stages/stage_2/tile_top_l.png",
+        "top_m": "res://assets/private/stages/stage_2/tile_top_m.png",
+        "top_r": "res://assets/private/stages/stage_2/tile_top_r.png",
+        "fill_l": "res://assets/private/stages/stage_2/tile_fill_l.png",
+        "fill_m": "res://assets/private/stages/stage_2/tile_fill_m.png",
+        "fill_r": "res://assets/private/stages/stage_2/tile_fill_r.png",
+        "plat_l": "res://assets/private/stages/stage_2/tile_plat_l.png",
+        "plat_m": "res://assets/private/stages/stage_2/tile_plat_m.png",
+        "plat_r": "res://assets/private/stages/stage_2/tile_plat_r.png",
         "top": "res://assets/private/stages/stage_2/tile_top.png",
         "fill": "res://assets/private/stages/stage_2/tile_fill.png",
         "plat": "res://assets/private/stages/stage_2/tile_plat.png"
@@ -1156,13 +1257,71 @@
         "res://assets/private/stages/stage_2/bg_mid.png"
       ],
       "portal": "res://assets/private/stages/stage_2/portal.png",
+      "portal_meta": {
+        "frame_count": 1,
+        "frame_w": 123,
+        "frame_h": 138,
+        "path": "res://assets/private/stages/stage_2/portal.png"
+      },
+      "checkpoint": "res://assets/private/stages/stage_2/checkpoint.png",
+      "checkpoint_meta": {
+        "frame_count": 1,
+        "frame_w": 35,
+        "frame_h": 35,
+        "path": "res://assets/private/stages/stage_2/checkpoint.png"
+      },
       "hazard": "res://assets/private/stages/stage_2/hazard.png",
-      "checkpoint": "res://assets/private/stages/stage_2/checkpoint.png"
+      "hazard_spikes": {
+        "frame_count": 2,
+        "frame_w": 64,
+        "frame_h": 50,
+        "path": "res://assets/private/stages/stage_2/hazard_spikes.png"
+      },
+      "hazard_liquid": {
+        "frame_count": 5,
+        "frame_w": 64,
+        "frame_h": 50,
+        "path": "res://assets/private/stages/stage_2/hazard_liquid.png"
+      },
+      "hazard_flame": {
+        "frame_count": 6,
+        "frame_w": 35,
+        "frame_h": 124,
+        "path": "res://assets/private/stages/stage_2/hazard_flame.png"
+      },
+      "prop_0": {
+        "frame_count": 1,
+        "frame_w": 43,
+        "frame_h": 64,
+        "path": "res://assets/private/stages/stage_2/prop_0.png"
+      },
+      "prop_1": {
+        "frame_count": 1,
+        "frame_w": 27,
+        "frame_h": 20,
+        "path": "res://assets/private/stages/stage_2/prop_1.png"
+      },
+      "lamp": "res://assets/private/stages/stage_2/lamp.png",
+      "lamp_meta": {
+        "frame_count": 1,
+        "frame_w": 48,
+        "frame_h": 74,
+        "path": "res://assets/private/stages/stage_2/lamp.png"
+      }
     },
     "3": {
       "name": "Ember Citadel",
-      "tile_size": 64,
+      "tile_size": 32,
       "tiles": {
+        "top_l": "res://assets/private/stages/stage_3/tile_top_l.png",
+        "top_m": "res://assets/private/stages/stage_3/tile_top_m.png",
+        "top_r": "res://assets/private/stages/stage_3/tile_top_r.png",
+        "fill_l": "res://assets/private/stages/stage_3/tile_fill_l.png",
+        "fill_m": "res://assets/private/stages/stage_3/tile_fill_m.png",
+        "fill_r": "res://assets/private/stages/stage_3/tile_fill_r.png",
+        "plat_l": "res://assets/private/stages/stage_3/tile_plat_l.png",
+        "plat_m": "res://assets/private/stages/stage_3/tile_plat_m.png",
+        "plat_r": "res://assets/private/stages/stage_3/tile_plat_r.png",
         "top": "res://assets/private/stages/stage_3/tile_top.png",
         "fill": "res://assets/private/stages/stage_3/tile_fill.png",
         "plat": "res://assets/private/stages/stage_3/tile_plat.png"
@@ -1174,9 +1333,57 @@
         "res://assets/private/stages/stage_3/bg_mid.png"
       ],
       "portal": "res://assets/private/stages/stage_3/portal.png",
-      "hazard": "res://assets/private/stages/stage_3/hazard.png",
+      "portal_meta": {
+        "frame_count": 1,
+        "frame_w": 77,
+        "frame_h": 83,
+        "path": "res://assets/private/stages/stage_3/portal.png"
+      },
       "checkpoint": "res://assets/private/stages/stage_3/checkpoint.png",
-      "lamp": "res://assets/private/stages/stage_3/lamp.png"
+      "checkpoint_meta": {
+        "frame_count": 1,
+        "frame_w": 35,
+        "frame_h": 35,
+        "path": "res://assets/private/stages/stage_3/checkpoint.png"
+      },
+      "hazard": "res://assets/private/stages/stage_3/hazard.png",
+      "hazard_spikes": {
+        "frame_count": 2,
+        "frame_w": 64,
+        "frame_h": 50,
+        "path": "res://assets/private/stages/stage_3/hazard_spikes.png"
+      },
+      "hazard_liquid": {
+        "frame_count": 2,
+        "frame_w": 64,
+        "frame_h": 47,
+        "path": "res://assets/private/stages/stage_3/hazard_liquid.png"
+      },
+      "hazard_flame": {
+        "frame_count": 6,
+        "frame_w": 35,
+        "frame_h": 124,
+        "path": "res://assets/private/stages/stage_3/hazard_flame.png"
+      },
+      "prop_0": {
+        "frame_count": 1,
+        "frame_w": 26,
+        "frame_h": 32,
+        "path": "res://assets/private/stages/stage_3/prop_0.png"
+      },
+      "prop_1": {
+        "frame_count": 1,
+        "frame_w": 41,
+        "frame_h": 64,
+        "path": "res://assets/private/stages/stage_3/prop_1.png"
+      },
+      "lamp": "res://assets/private/stages/stage_3/lamp.png",
+      "lamp_meta": {
+        "frame_count": 4,
+        "frame_w": 25,
+        "frame_h": 48,
+        "path": "res://assets/private/stages/stage_3/lamp.png"
+      }
     }
   }
 }

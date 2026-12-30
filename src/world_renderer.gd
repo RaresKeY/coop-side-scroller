@@ -1,32 +1,42 @@
 class_name WorldRenderer
 extends Node2D
-# Renders exact C++ stage_info() geometry using CraftPix tilesets, 4-layer
-# parallax backgrounds, aerial perspective haze (ember_atmosphere.gdshader),
-# animated ember/dust motes, torch glow halos, traps, checkpoint & portal,
-# plus 1-4P framing camera with #49 dead zone, #50 look-ahead & #121 shake.
+# Renders exact C++ stage_info() geometry using CraftPix 9-slice ground tiles,
+# 3-slice floating platforms, 4-layer parallax backgrounds, aerial perspective
+# haze (ember_atmosphere.gdshader), animated ember/dust motes, torch halos,
+# grounded stage props, type-specific traps, checkpoint & portal, plus 1-4P
+# framing camera with #49 dead zone, #50 look-ahead & #121 shake.
 
 const ATMOSPHERE_SHADER = preload("res://shaders/ember_atmosphere.gdshader")
 const VIEW_W := 960.0
 const VIEW_H := 540.0
+const TILE_SZ := 32.0
 const DEAD_ZONE_FRAC := 0.2 # #49: central 1/5 width box
 const LOOK_AHEAD_MAX := 64.0 # #50: smooth ease up to ~64 px ahead
 const SHAKE_MAX := 6.0 # #121: bounded max 6 px
 const NUM_MOTES := 28
 
 const STAGE_TINTS := [
-	{"bg": Color("7d9886"), "fog": Color("1f2c26"), "sky": Color("1a2621"), "mote": Color("c7ffbe"), "torch": Color("a6ff9e")},
+	{"bg": Color("90a899"), "fog": Color("1f2c26"), "sky": Color("1a2621"), "mote": Color("c7ffbe"), "torch": Color("a6ff9e")},
 	{"bg": Color("8b92a6"), "fog": Color("242838"), "sky": Color("1b1f2c"), "mote": Color("dce8ff"), "torch": Color("ffcf7d")},
 	{"bg": Color("7f6d8c"), "fog": Color("1a1424"), "sky": Color("140f1c"), "mote": Color("b896ff"), "torch": Color("7fe8ff")},
-	{"bg": Color("9b6d65"), "fog": Color("281312"), "sky": Color("1c0e10"), "mote": Color("ff9e5e"), "torch": Color("ff8c38")},
+	{"bg": Color("a8776e"), "fog": Color("281312"), "sky": Color("1c0e10"), "mote": Color("ff9e5e"), "torch": Color("ff8c38")},
 ]
+
+static var _clips_cache: Dictionary = {}
 
 var stage_index := -1
 var _stage_data: Dictionary = {}
+var _stage_meta: Dictionary = {}
 var _tiles: Dictionary = {}
 var _bg_layers: Array[Texture2D] = []
 var _portal_tex: Texture2D
-var _hazard_tex: Texture2D
 var _checkpoint_tex: Texture2D
+var _hazard_tex: Texture2D
+var _hazard_spikes_tex: Texture2D
+var _hazard_liquid_tex: Texture2D
+var _hazard_flame_tex: Texture2D
+var _prop_0_tex: Texture2D
+var _prop_1_tex: Texture2D
 var _lamp_tex: Texture2D
 var _atmo_mat: ShaderMaterial
 var _time_sec := 0.0
@@ -38,6 +48,14 @@ var _look_ahead := 0.0
 var _shake_vec := Vector2.ZERO
 var _shake_strength := 0.0
 var _shake_dir := Vector2.ZERO
+
+static func _load_clips() -> Dictionary:
+	if _clips_cache.is_empty():
+		var raw := FileAccess.get_file_as_string("res://assets/craftpix-clips.json")
+		var parsed = JSON.parse_string(raw)
+		if parsed is Dictionary:
+			_clips_cache = parsed
+	return _clips_cache
 
 func _init():
 	_atmo_mat = ShaderMaterial.new()
@@ -59,15 +77,21 @@ func load_stage(index: int, stage_info: Dictionary = {}):
 		queue_redraw()
 		return
 	stage_index = idx
+	_stage_meta = _load_clips().get("stages", {}).get(str(idx), {})
 	_tiles.clear()
 	_bg_layers.clear()
 	_portal_tex = null
-	_hazard_tex = null
 	_checkpoint_tex = null
+	_hazard_tex = null
+	_hazard_spikes_tex = null
+	_hazard_liquid_tex = null
+	_hazard_flame_tex = null
+	_prop_0_tex = null
+	_prop_1_tex = null
 	_lamp_tex = null
 
 	var base := "res://assets/private/stages/stage_%d/" % idx
-	for key in ["top", "fill", "plat"]:
+	for key in ["top_l", "top_m", "top_r", "fill_l", "fill_m", "fill_r", "plat_l", "plat_m", "plat_r", "top", "fill", "plat"]:
 		var p: String = base + "tile_" + str(key) + ".png"
 		if ResourceLoader.exists(p):
 			_tiles[key] = load(p) as Texture2D
@@ -77,10 +101,20 @@ func load_stage(index: int, stage_info: Dictionary = {}):
 			_bg_layers.append(load(p) as Texture2D)
 	if ResourceLoader.exists(base + "portal.png"):
 		_portal_tex = load(base + "portal.png") as Texture2D
-	if ResourceLoader.exists(base + "hazard.png"):
-		_hazard_tex = load(base + "hazard.png") as Texture2D
 	if ResourceLoader.exists(base + "checkpoint.png"):
 		_checkpoint_tex = load(base + "checkpoint.png") as Texture2D
+	if ResourceLoader.exists(base + "hazard.png"):
+		_hazard_tex = load(base + "hazard.png") as Texture2D
+	if ResourceLoader.exists(base + "hazard_spikes.png"):
+		_hazard_spikes_tex = load(base + "hazard_spikes.png") as Texture2D
+	if ResourceLoader.exists(base + "hazard_liquid.png"):
+		_hazard_liquid_tex = load(base + "hazard_liquid.png") as Texture2D
+	if ResourceLoader.exists(base + "hazard_flame.png"):
+		_hazard_flame_tex = load(base + "hazard_flame.png") as Texture2D
+	if ResourceLoader.exists(base + "prop_0.png"):
+		_prop_0_tex = load(base + "prop_0.png") as Texture2D
+	if ResourceLoader.exists(base + "prop_1.png"):
+		_prop_1_tex = load(base + "prop_1.png") as Texture2D
 	if ResourceLoader.exists(base + "lamp.png"):
 		_lamp_tex = load(base + "lamp.png") as Texture2D
 
@@ -120,14 +154,12 @@ func update_camera(players: Array, stage_bounds: Rect2, dt: float, shake_enabled
 	if count > 0:
 		avg_x /= float(count)
 		avg_vx /= float(count)
-		# #49: only pan when average player exits central 1/5 viewport width box
 		var half_dead := VIEW_W * DEAD_ZONE_FRAC * 0.5
 		var target_x := cam_pos.x
 		if avg_x > cam_pos.x + half_dead:
 			target_x = avg_x - half_dead
 		elif avg_x < cam_pos.x - half_dead:
 			target_x = avg_x + half_dead
-		# #50: smooth look-ahead up to +-64 px
 		var desired_ahead := clampf(avg_vx * 0.35, -LOOK_AHEAD_MAX, LOOK_AHEAD_MAX)
 		_look_ahead = lerpf(_look_ahead, desired_ahead, clampf(dt * 4.5, 0.0, 1.0))
 		target_x += _look_ahead
@@ -138,7 +170,6 @@ func update_camera(players: Array, stage_bounds: Rect2, dt: float, shake_enabled
 		cam_pos.x = clamped_target if absf(cam_pos.x - clamped_target) > eff_w * 0.45 else lerpf(cam_pos.x, clamped_target, clampf(dt * 7.0, 0.0, 1.0))
 		cam_pos.y = stage_bounds.end.y - VIEW_H * 0.5
 
-	# #121: decay directional screen shake cleanly to zero
 	if _shake_strength > 0.01 and shake_enabled:
 		var osc := sin(_time_sec * 58.0)
 		_shake_vec = (_shake_dir * osc * _shake_strength).limit_length(SHAKE_MAX)
@@ -150,23 +181,68 @@ func update_camera(players: Array, stage_bounds: Rect2, dt: float, shake_enabled
 
 	return {"position": cam_pos + _shake_vec, "shake": _shake_vec, "look_ahead": _look_ahead}
 
-func _draw_tiled_rect(rect: Rect2, tex: Texture2D, fallback_col: Color):
-	if tex == null:
+func _strip_meta(meta_key: String, tex: Texture2D) -> Dictionary:
+	var md = _stage_meta.get(meta_key, {})
+	if md is Dictionary and md.has("frame_w") and md.has("frame_h") and md.has("frame_count"):
+		return {
+			"count": maxi(1, int(md.frame_count)),
+			"w": float(maxi(1, int(md.frame_w))),
+			"h": float(maxi(1, int(md.frame_h))),
+		}
+	if tex != null:
+		return {"count": 1, "w": float(tex.get_width()), "h": float(tex.get_height())}
+	return {"count": 1, "w": 32.0, "h": 32.0}
+
+func _tile_tex(primary: String, fallback: String) -> Texture2D:
+	var t: Texture2D = _tiles.get(primary, null)
+	if t != null:
+		return t
+	return _tiles.get(fallback, null)
+
+func _draw_3slice_row(rect: Rect2, tex_l: Texture2D, tex_m: Texture2D, tex_r: Texture2D, fallback_col: Color):
+	if tex_m == null:
 		draw_rect(rect, fallback_col)
 		draw_rect(rect.grow(-1.0), fallback_col.lightened(0.14), false, 1.0)
 		return
-	var tw := float(maxi(16, tex.get_width()))
-	var th := float(maxi(16, tex.get_height()))
-	var draw_sz := minf(32.0, maxf(tw, th))
-	var y := rect.position.y
-	while y < rect.end.y:
-		var h := minf(draw_sz, rect.end.y - y)
-		var x := rect.position.x
-		while x < rect.end.x:
-			var w := minf(draw_sz, rect.end.x - x)
-			draw_texture_rect_region(tex, Rect2(x, y, w, h), Rect2(0, 0, tw * (w / draw_sz), th * (h / draw_sz)))
-			x += draw_sz
-		y += draw_sz
+	var tl: Texture2D = tex_l if tex_l != null else tex_m
+	var tr: Texture2D = tex_r if tex_r != null else tex_m
+	var cap_w := minf(TILE_SZ, rect.size.x * 0.5)
+	var mid_left := rect.position.x + cap_w
+	var mid_right := rect.end.x - cap_w
+	var h := rect.size.y
+
+	# Left cap (flush at rect.position.x, rect.position.y)
+	draw_texture_rect_region(tl, Rect2(rect.position.x, rect.position.y, cap_w, h), Rect2(0, 0, tl.get_width(), tl.get_height()))
+
+	# Seamless tiled middle strip
+	var x := mid_left
+	var mw := float(tex_m.get_width())
+	var mh := float(tex_m.get_height())
+	while x < mid_right - 0.01:
+		var seg_w := minf(TILE_SZ, mid_right - x)
+		draw_texture_rect_region(tex_m, Rect2(x, rect.position.y, seg_w, h), Rect2(0, 0, mw * (seg_w / TILE_SZ), mh))
+		x += TILE_SZ
+
+	# Right cap (flush at rect.end.x, rect.position.y)
+	if rect.size.x > cap_w + 0.01:
+		draw_texture_rect_region(tr, Rect2(mid_right, rect.position.y, cap_w, h), Rect2(0, 0, tr.get_width(), tr.get_height()))
+
+func _draw_9slice_platform(r: Rect2):
+	var top_l := _tile_tex("top_l", "top")
+	var top_m := _tile_tex("top_m", "top")
+	var top_r := _tile_tex("top_r", "top")
+	var fill_l := _tile_tex("fill_l", "fill")
+	var fill_m := _tile_tex("fill_m", "fill")
+	var fill_r := _tile_tex("fill_r", "fill")
+	if fill_m == null:
+		fill_m = top_m
+	var top_h := minf(TILE_SZ, r.size.y)
+	_draw_3slice_row(Rect2(r.position.x, r.position.y, r.size.x, top_h), top_l, top_m, top_r, Color("4b5a63"))
+	var y := r.position.y + top_h
+	while y < r.end.y - 0.01:
+		var row_h := minf(TILE_SZ, r.end.y - y)
+		_draw_3slice_row(Rect2(r.position.x, y, r.size.x, row_h), fill_l, fill_m, fill_r, Color("313a40"))
+		y += TILE_SZ
 
 func _draw_glow(center: Vector2, radius: float, color: Color):
 	for i in range(4):
@@ -174,6 +250,52 @@ func _draw_glow(center: Vector2, radius: float, color: Color):
 		var c := color
 		c.a = (0.06 if i == 0 else 0.09)
 		draw_circle(center, radius * frac, c)
+
+func _draw_bottom_aligned_strip(tex: Texture2D, meta_key: String, foot_pos: Vector2, target_h: float, fps: float, tint: Color = Color.WHITE):
+	if tex == null:
+		return
+	var md := _strip_meta(meta_key, tex)
+	var fcount := int(md.count)
+	var fw := float(md.w)
+	var fh := float(md.h)
+	var fidx := int(_time_sec * fps) % fcount
+	var draw_w := target_h * (fw / maxf(1.0, fh))
+	var dest := Rect2(foot_pos.x - draw_w * 0.5, foot_pos.y - target_h, draw_w, target_h)
+	draw_texture_rect_region(tex, dest, Rect2(float(fidx) * fw, 0.0, fw, fh), tint)
+
+func _draw_grounded_props(platforms: Array, cp_x: float, portal_x: float, torch_color: Color):
+	if _prop_0_tex == null and _prop_1_tex == null and _lamp_tex == null:
+		return
+	var prop_defs := [
+		{"tex": _prop_0_tex, "meta": "prop_0", "h": 54.0, "fps": 1.0, "is_lamp": false},
+		{"tex": _lamp_tex, "meta": "lamp_meta", "h": 44.0, "fps": 7.0, "is_lamp": true},
+		{"tex": _prop_1_tex, "meta": "prop_1", "h": 34.0, "fps": 1.0, "is_lamp": false},
+	]
+	for pi in range(platforms.size()):
+		var p = platforms[pi]
+		var is_solid := true
+		var r := Rect2()
+		if p is Rect2:
+			r = p
+			is_solid = r.size.y > 34.0
+		else:
+			r = Rect2(float(p.x), float(p.y), float(p.w), float(p.h))
+			is_solid = int(p.get("kind", 0)) == 0
+		if not is_solid or r.size.x < 220.0:
+			continue
+		var slot_idx := 0
+		var x := r.position.x + 110.0 + float((pi * 37) % 60)
+		while x < r.end.x - 110.0:
+			if absf(x - cp_x) > 76.0 and absf(x - portal_x) > 96.0:
+				var pd: Dictionary = prop_defs[(pi + slot_idx) % prop_defs.size()]
+				var ptex: Texture2D = pd.tex
+				if ptex != null:
+					var h_draw := float(pd.h)
+					if bool(pd.is_lamp):
+						_draw_glow(Vector2(x, r.position.y - h_draw * 0.7), 34.0 + 4.0 * sin(_time_sec * 5.0 + x * 0.03), torch_color)
+					_draw_bottom_aligned_strip(ptex, str(pd.meta), Vector2(x, r.position.y), h_draw, float(pd.fps), Color(0.92, 0.92, 0.96, 0.95))
+			slot_idx += 1
+			x += 230.0 + float(((pi * 53 + slot_idx * 41) % 70))
 
 func _draw():
 	var idx := clampi(stage_index, 0, 3)
@@ -185,7 +307,7 @@ func _draw():
 	var view_top := cam_pos.y - draw_h * 0.5
 	var screen_rect := Rect2(view_left, view_top, draw_w, draw_h)
 
-	# Sky backdrop + 4-layer depth parallax (muted so actors pop sharply!)
+	# Sky backdrop + 4-layer depth parallax
 	draw_rect(screen_rect, tint.sky)
 	var speeds := [0.05, 0.14, 0.28, 0.45]
 	for li in range(_bg_layers.size()):
@@ -201,55 +323,116 @@ func _draw():
 		for tile_i in range(-1, 2):
 			draw_texture_rect(tex, Rect2(view_left - off_x + float(tile_i) * draw_w, view_top, draw_w, draw_h), false, lcol)
 
-	# Exact C++ platforms
 	var platforms: Array = _stage_data.get("platforms", [])
-	var top_tex: Texture2D = _tiles.get("top", null)
-	var fill_tex: Texture2D = _tiles.get("fill", top_tex)
-	var plat_tex: Texture2D = _tiles.get("plat", top_tex)
-	for p in platforms:
-		var r: Rect2 = p if p is Rect2 else Rect2(float(p.x), float(p.y), float(p.w), float(p.h))
-		if r.size.y <= 34.0:
-			_draw_tiled_rect(r, plat_tex, Color("4b5a63"))
-		else:
-			_draw_tiled_rect(Rect2(r.position.x, r.position.y, r.size.x, 32.0), top_tex, Color("4b5a63"))
-			_draw_tiled_rect(Rect2(r.position.x, r.position.y + 32.0, r.size.x, r.size.y - 32.0), fill_tex, Color("313a40"))
+	var cp = _stage_data.get("checkpoint", null)
+	var cp_x := -9999.0
+	if cp != null:
+		cp_x = (cp as Vector2).x if cp is Vector2 else float(cp.x)
+	var portal = _stage_data.get("portal", null)
+	var portal_x := -9999.0
+	if portal != null:
+		portal_x = (portal as Vector2).x if portal is Vector2 else float(portal.x)
 
-	# Exact C++ hazards
+	# Grounded decorative stage props sit BEHIND actors & flush on solid platform tops
+	_draw_grounded_props(platforms, cp_x, portal_x, tint.torch)
+
+	# Exact C++ platforms: 9-slice solid ground vs 3-slice one-way ledges
+	var plat_l := _tile_tex("plat_l", "plat")
+	var plat_m := _tile_tex("plat_m", "plat")
+	var plat_r := _tile_tex("plat_r", "plat")
+	for p in platforms:
+		var r: Rect2
+		var is_one_way := false
+		if p is Rect2:
+			r = p
+			is_one_way = r.size.y <= 34.0
+		else:
+			r = Rect2(float(p.x), float(p.y), float(p.w), float(p.h))
+			is_one_way = int(p.get("kind", 0)) == 1
+		if is_one_way:
+			_draw_3slice_row(r, plat_l, plat_m, plat_r, Color("4b5a63"))
+		else:
+			_draw_9slice_platform(r)
+
+	# Exact C++ hazards, selected by kind (0/2=spikes, 1=liquid, 3=flame)
 	var hazards: Array = _stage_data.get("hazards", [])
 	for h in hazards:
-		var hr: Rect2 = h if h is Rect2 else Rect2(float(h.x), float(h.y), float(h.w), float(h.h))
-		_draw_glow(hr.get_center(), 28.0, Color("ff6b35"))
-		if _hazard_tex != null:
-			var fw := float(mini(_hazard_tex.get_width(), 64))
-			var fh := float(_hazard_tex.get_height())
-			var fcount := maxi(1, int(_hazard_tex.get_width() / maxi(1, int(fw))))
-			var fidx := int(_time_sec * 8.0) % fcount
-			draw_texture_rect_region(_hazard_tex, hr, Rect2(float(fidx) * fw, 0.0, fw, fh))
+		var hr: Rect2
+		var hkind := 0
+		var is_active := true
+		if h is Rect2:
+			hr = h
 		else:
-			draw_rect(hr, Color("e65133"))
+			hr = Rect2(float(h.x), float(h.y), float(h.w), float(h.h))
+			hkind = int(h.get("kind", 0))
+			is_active = bool(h.get("active", true))
 
-	# Checkpoint banner / brazier
-	var cp = _stage_data.get("checkpoint", null)
+		var htex: Texture2D = null
+		var hmeta_key := "hazard_spikes"
+		var hfps := 5.0
+		var glow_col := Color("ff6b35")
+		if hkind == 1:
+			htex = _hazard_liquid_tex if _hazard_liquid_tex != null else _hazard_tex
+			hmeta_key = "hazard_liquid"
+			hfps = 6.0
+			glow_col = Color("4ee48a") if idx == 2 else (Color("5aaeff") if idx == 0 else Color("ff7b29"))
+		elif hkind == 3:
+			htex = _hazard_flame_tex if _hazard_flame_tex != null else _hazard_tex
+			hmeta_key = "hazard_flame"
+			hfps = 10.0
+			glow_col = Color("ff8c38")
+		else:
+			htex = _hazard_spikes_tex if _hazard_spikes_tex != null else _hazard_tex
+			hmeta_key = "hazard_spikes"
+			hfps = 3.0
+			glow_col = Color("ff6b35")
+
+		if is_active:
+			_draw_glow(hr.get_center(), 26.0, glow_col)
+
+		if htex != null:
+			var md := _strip_meta(hmeta_key, htex)
+			var fcount := int(md.count)
+			var fw := float(md.w)
+			var fh := float(md.h)
+			var fidx := (int(_time_sec * hfps) % fcount) if is_active else 0
+			var draw_h := hr.size.y if is_active else maxf(6.0, hr.size.y * 0.28)
+			var draw_y := hr.end.y - draw_h
+			var tile_w := maxf(12.0, hr.size.y * (fw / maxf(1.0, fh)))
+			var mod := Color.WHITE if is_active else Color(0.55, 0.55, 0.62, 0.55)
+			var src_y := 0.0 if is_active else fh * 0.65
+			var src_h := fh if is_active else fh * 0.35
+			var x := hr.position.x
+			while x < hr.end.x - 0.01:
+				var seg_w := minf(tile_w, hr.end.x - x)
+				draw_texture_rect_region(
+					htex,
+					Rect2(x, draw_y, seg_w, draw_h),
+					Rect2(float(fidx) * fw, src_y, fw * (seg_w / tile_w), src_h),
+					mod
+				)
+				x += tile_w
+		else:
+			draw_rect(hr, Color("e65133") if is_active else Color("5c332c88"))
+
+	# Checkpoint banner / statue (strictly bottom-aligned on cp_pos.y)
 	if cp != null:
 		var cp_pos: Vector2 = cp if cp is Vector2 else Vector2(float(cp.x), float(cp.y))
 		var active := bool(_stage_data.get("checkpoint_active", false))
-		_draw_glow(cp_pos + Vector2(0, -32), 42.0 if active else 24.0, Color("ffd46b") if active else Color("7799bb"))
+		_draw_glow(cp_pos + Vector2(0, -28), 44.0 if active else 24.0, Color("ffd46b") if active else Color("7799bb"))
 		if _checkpoint_tex != null:
-			var fw := float(mini(_checkpoint_tex.get_width(), 64))
-			var fcount := maxi(1, int(_checkpoint_tex.get_width() / maxi(1, int(fw))))
-			var fidx := int(_time_sec * 7.0) % fcount
-			draw_texture_rect_region(_checkpoint_tex, Rect2(cp_pos.x - 24, cp_pos.y - 56, 48, 56), Rect2(float(fidx) * fw, 0.0, fw, float(_checkpoint_tex.get_height())))
+			_draw_bottom_aligned_strip(_checkpoint_tex, "checkpoint_meta", cp_pos, 56.0, 6.0, Color.WHITE if active else Color(0.84, 0.88, 0.96, 0.95))
 		else:
 			draw_rect(Rect2(cp_pos.x - 4, cp_pos.y - 52, 8, 52), Color("ffd46b") if active else Color("8aa4b8"))
 
-	# Stage portal
-	var portal = _stage_data.get("portal", null)
+	# Stage portal door (strictly bottom-aligned on pp.y)
 	if portal != null:
 		var pp: Vector2 = portal if portal is Vector2 else Vector2(float(portal.x), float(portal.y))
+		var portal_open := bool(_stage_data.get("portal_open", true))
 		var pulse := 1.0 + 0.14 * sin(_time_sec * 4.0)
-		_draw_glow(pp + Vector2(0, -40), 54.0 * pulse, tint.torch)
+		_draw_glow(pp + Vector2(0, -40), (56.0 if portal_open else 28.0) * pulse, tint.torch)
 		if _portal_tex != null:
-			draw_texture_rect(_portal_tex, Rect2(pp.x - 32, pp.y - 76, 64, 76), false)
+			_draw_bottom_aligned_strip(_portal_tex, "portal_meta", pp, 82.0, 1.0, Color.WHITE if portal_open else Color(0.75, 0.78, 0.86, 0.92))
 		else:
 			draw_rect(Rect2(pp.x - 22, pp.y - 68, 44, 68), tint.torch)
 
