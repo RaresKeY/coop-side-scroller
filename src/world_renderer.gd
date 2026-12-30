@@ -131,9 +131,11 @@ func update_camera(players: Array, stage_bounds: Rect2, dt: float, shake_enabled
 		var desired_ahead := clampf(avg_vx * 0.35, -LOOK_AHEAD_MAX, LOOK_AHEAD_MAX)
 		_look_ahead = lerpf(_look_ahead, desired_ahead, clampf(dt * 4.5, 0.0, 1.0))
 		target_x += _look_ahead
-		var min_x := stage_bounds.position.x + VIEW_W * 0.5
-		var max_x := maxf(min_x, stage_bounds.end.x - VIEW_W * 0.5)
-		cam_pos.x = lerpf(cam_pos.x, clampf(target_x, min_x, max_x), clampf(dt * 7.0, 0.0, 1.0))
+		var eff_w := maxf(240.0, get_viewport_rect().size.x) if is_inside_tree() else VIEW_W
+		var min_x := stage_bounds.position.x + eff_w * 0.5
+		var max_x := maxf(min_x, stage_bounds.end.x - eff_w * 0.5)
+		var clamped_target := clampf(target_x, min_x, max_x)
+		cam_pos.x = clamped_target if absf(cam_pos.x - clamped_target) > eff_w * 0.45 else lerpf(cam_pos.x, clamped_target, clampf(dt * 7.0, 0.0, 1.0))
 		cam_pos.y = stage_bounds.end.y - VIEW_H * 0.5
 
 	# #121: decay directional screen shake cleanly to zero

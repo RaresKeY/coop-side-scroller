@@ -1,5 +1,17 @@
 # Verification and acceptance
 
+## Co-op v2 expansion (4 players, CraftPix, 60 weapons, mobile UI) — 2026-12-30
+
+Integrated all four v2 workstreams (`weapons-vfx`, `craftpix-art`, `mobile-ui`, `core-net`) into `src/main.gd`, wired `NetworkSession` star WebRTC data transport (`0x01` unreliable `EC02` gameplay, `0x02` reliable JSON chat), and replaced Stage 0's `"32"` prototype grid tiles with painted CraftPix mountain tiles.
+
+Verified checks:
+- Native C++17 `ec_v2_*` + `v2_tests`: 6/6 suites passed; `build/wasm/ember_core_v2.wasm` (39 KiB, zero imports, 2 MiB linear memory, ABI `0x00020000`).
+- Deno suites: `server/turn/{worker,lobby,diagnostics}.test.mjs` 32/32 passed; `tests/{social_observer,web_handle_safety,ice_diagnostics}.test.js` 11/11 passed.
+- Godot 4.7 headless suites: `weapons_port_test.gd` PASS (60 weapons, 27 categories, 3 shaders, 16-cap FIFO), `craftpix_assets_test.gd` PASS (112 textures), `mobile_ui_test.gd` 125/125 PASS, `player_chat.gd` PASS, `v2_integration_test.gd` PASS (solo/stage progression, weapon VFX cap, 4P host+3 replicas `EC02` sync, Direct-on-Device default vs Phone Controller world-render suppression, 4P literal chat).
+- Live Cloudflare Worker deployed (`ember-coop-credentials`, `source_sha256: 7bff66e4...`): `/v1/ice` `401/403/200` and `/v1/lobby` 4P `create` (`maxPlayers:4, mode:"shared_screen"`), `list`, `join` (`controllerOnly:true`), `sync`, `guest_leave`, `host_leave` all HTTP `200` using the 15-char Secret Service playtest key (expires `2027-06-28 22:36:38 UTC`).
+- Visual QA in headless Gamescope + Flatpak Ungoogled Chromium (`1280x720` title/gameplay/arsenal, `844x390` mobile landscape title/gameplay, `390x844` mobile portrait title/direct/controller): `EmberCoreV2Web` loaded (`abi: 131072`), zero browser console errors; fixed Stage 0 tiles, portrait/landscape title card sizing, weapon quick-bar label clipping, and portrait camera spawn framing.
+- Limits: physical phone touch/battery/thermal testing, Safari iOS safe-area insets, and 4-player cross-NAT internet sessions remain unverified.
+
 ## Continuity and room lifecycle repair — 2026-11-06
 
 A human reported local teleporting on the newly deployed prediction build c64e7be. Native reproduction with five ticks of one-way delay and grouped arrivals found repeated corrections up to 22.664 reference pixels (52 nonzero corrections in the six-tick-batch scenario). Protocol 3 now queues each command once and ACKs executed frames only; eight recent frames recover short loss bursts. Native and actual Wasm regressions cover one/three/six/nine-tick batches, two-packet losses, start/stop/reversal, jumps and attacks, malformed windows and bounded-queue rejection. The bounded scenarios require zero position/pose correction after activation. Shared-rule deterministic checks retain the separate 18,000-tick GCC/Clang/Wasm parity and twelve impairment scenarios. Focused Godot, service and two-process ENet checks pass. The 600-tick native/Wasm byte trace is 82,176 bytes with hash 3185729163.
