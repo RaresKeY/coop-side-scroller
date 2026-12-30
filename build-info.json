@@ -1,13 +1,14 @@
 {
-  "commit": "111faa04e51fadc5f4fa1029b2965b3f601b3dc6",
+  "commit": "d2d2f17daaad74eeea30e594c6aec0893af08361",
   "dirty": false,
-  "built": "2026-12-30T23:03:04Z",
-  "payload": "6d465c7a0265769093840577336e1bf7246ee5b1d9ca300a3ae44d895adbe701",
+  "built": "2026-12-30T23:10:19Z",
+  "payload": "a6ef8c2847063416bfd96a481e13aa74af3751fd0557bfd2ad03dc59ef20e929",
   "files": {
     "index.pck": "a1f48ae8c4b6382f0d22afcf8c1ec79a06f0992fd982b0e3e574fb38b8f55dca",
     "index.js": "68586d6daafc93c6e697b3fb258976874aa7459b8931165ebb1dc3c9614cc42c",
     "index.wasm": "7eda98958eb09135a1acb54a4323a00b1a55af1997f15fa1cdc2b93e3df46656",
     "ember_core_bridge.js": "c8566c14ecc4c491377e152d282efff05774f92eb01d37e8b05bd52c23c26698",
+    "ember_canvas2d_fallback.js": "43ff33d7615ff6126964afd85eb4447921f052cd9d0a8878b29aacba8dc76d5b",
     "ember_core.wasm": "34bd138376b70f71c5b2d5a28e86f8915d6592f25522e0ba0e57c8842a1dcb47",
     "index.audio.worklet.js": "5b476a9c9ce642c0ee4256436d1bc31d9c38f868aca0f9a8e2a57c18d2dec2a3",
     "index.audio.position.worklet.js": "be33985bc7160d6bf9646f259cd86b259cd67b02ccb297ee5c44f8ac84327bc8",

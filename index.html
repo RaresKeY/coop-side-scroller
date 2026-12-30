@@ -124,7 +124,7 @@ html, body, #canvas {
 			<div id="status-notice"></div>
 		</div>
 
-		<script>globalThis.EmberBuildInfo=Object.freeze({"commit": "111faa04e51fadc5f4fa1029b2965b3f601b3dc6", "dirty": false, "built": "2026-12-30T23:03:04Z", "payload": "6d465c7a0265769093840577336e1bf7246ee5b1d9ca300a3ae44d895adbe701"});</script>
+		<script>globalThis.EmberBuildInfo=Object.freeze({"commit": "d2d2f17daaad74eeea30e594c6aec0893af08361", "dirty": false, "built": "2026-12-30T23:10:19Z", "payload": "a6ef8c2847063416bfd96a481e13aa74af3751fd0557bfd2ad03dc59ef20e929"});</script>
 		<script src="ember_core_bridge.js"></script>
 		<script src="index.js"></script>
 		<script>
@@ -183,7 +183,40 @@ const engine = new Engine(GODOT_CONFIG);
 		threads: GODOT_THREADS_ENABLED,
 	});
 
-	if (missing.length !== 0) {
+	function hasWebGL2() {
+		try {
+			const test = document.createElement('canvas');
+			const gl = test.getContext('webgl2');
+			if (!gl) return false;
+			gl.getExtension('WEBGL_lose_context')?.loseContext();
+			return true;
+		} catch { return false; }
+	}
+	function loadClassicScript(src) {
+		return new Promise((resolve, reject) => {
+			const s = document.createElement('script');
+			s.src = src;
+			s.onload = resolve;
+			s.onerror = () => reject(new Error('Failed to load ' + src));
+			document.head.appendChild(s);
+		});
+	}
+	function launch2DFallback(reason) {
+		setStatusMode('progress');
+		return Promise.resolve(globalThis.EmberCoreV2WebReady).then((core) => {
+			if (!core) throw new Error('Portable core v2 unavailable for 2D fallback.');
+			return globalThis.EmberCanvas2DFallback ? null : loadClassicScript('ember_canvas2d_fallback.js');
+		}).then(() => {
+			setStatusMode('hidden');
+			globalThis.EmberCanvas2DFallback.start({ reason, canvas: document.getElementById('canvas') });
+		}).catch(displayFailureNotice);
+	}
+	const qs = new URLSearchParams(globalThis.location?.search || '');
+	const force2D = qs.get('fallback') === '2d' || qs.get('webgl') === '0';
+	const onlyWebGLMissing = missing.length > 0 && missing.every((f) => /webgl/i.test(f));
+	if (force2D || onlyWebGLMissing || (!missing.length && !hasWebGL2())) {
+		launch2DFallback(force2D ? 'forced_2d' : 'no_webgl2');
+	} else if (missing.length !== 0) {
 		if (GODOT_CONFIG['serviceWorker'] && GODOT_CONFIG['ensureCrossOriginIsolationHeaders'] && 'serviceWorker' in navigator) {
 			let serviceWorkerRegistrationPromise;
 			try {
@@ -228,7 +261,14 @@ const engine = new Engine(GODOT_CONFIG);
 			},
 		})).then(() => {
 			setStatusMode('hidden');
-		}, displayFailureNotice);
+		}, (err) => {
+			if (/webgl|context|shader|graphics/i.test(String(err))) {
+				console.warn('WebGL2 start failed, degrading to 2D fallback:', err);
+				launch2DFallback('runtime_fallback');
+			} else {
+				displayFailureNotice(err);
+			}
+		});
 	}
 }());
 		</script>
