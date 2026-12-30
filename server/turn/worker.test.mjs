@@ -1,7 +1,12 @@
 import {handle,publicServers,TTL} from './worker.mjs';
 const check=(value,message)=>{if(!value)throw new Error(message);};
 const origin='https://rareskey.github.io';
-const env=()=>({TURN_KEY_ID:'key',TURN_KEY_TOKEN:'master-never-public',PLAYTEST_TOKEN:'private-invitation',INVITE_EXPIRES_AT:String(Math.floor(Date.now()/1000)+600),ISSUE_LIMIT:{limit:()=>({success:true})},TOTAL_LIMIT:{limit:()=>({success:true})}});
+const sha256Hex=async value=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value))),b=>b.toString(16).padStart(2,'0')).join('');
+const invite='private-invitation';
+const inviteHash=await sha256Hex(invite);
+const simpleInvite='ember-7k2m-9p4x';
+const simpleHash=await sha256Hex(simpleInvite);
+const env=()=>({TURN_KEY_ID:'key',TURN_KEY_TOKEN:'master-never-public',PLAYTEST_TOKEN_SHA256:inviteHash,INVITE_EXPIRES_AT:String(Math.floor(Date.now()/1000)+600),ISSUE_LIMIT:{limit:()=>({success:true})},TOTAL_LIMIT:{limit:()=>({success:true})}});
 const request=(options={})=>new Request('https://issuer.example/v1/ice',{method:'POST',headers:{Origin:origin,Authorization:'Bearer private-invitation',...options.headers},...options});
 const credentials={iceServers:[{urls:['stun:stun.cloudflare.com:3478','stun:stun.cloudflare.com:53']},{urls:['turn:turn.cloudflare.com:3478?transport=udp','turns:turn.cloudflare.com:443?transport=tcp'],username:'temporary-user',credential:'temporary-password'}]};
 let calls=0;
@@ -40,4 +45,13 @@ Deno.test('Provider failures are redacted and invalid provider ICE is rejected',
 Deno.test('Redirects never forward the master credential',async()=>{
  let count=0;const result=await handle(request(),env(),async(_url,options)=>{count++;check(options.redirect==='manual','redirect following enabled');return new Response(null,{status:302,headers:{Location:'https://evil.invalid'}});});
  check(result.status===502 && count===1,'redirect was followed');
+});
+
+Deno.test('Hash-only verifier rejects digest replay and legacy plaintext bindings, accepts simple invite',async()=>{
+ const replay=await handle(request({headers:{Origin:origin,Authorization:'Bearer '+inviteHash}}),env(),upstream);
+ check(replay.status===401,'digest replay accepted');
+ const legacy=await handle(request(),{...env(),PLAYTEST_TOKEN:invite},upstream);
+ check(legacy.status===503,'legacy plaintext binding accepted');
+ const simple=await handle(request({headers:{Origin:origin,Authorization:'Bearer '+simpleInvite}}),{...env(),PLAYTEST_TOKEN_SHA256:simpleHash},upstream);
+ check(simple.status===200,'simple invite rejected');
 });

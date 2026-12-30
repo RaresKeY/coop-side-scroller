@@ -135,7 +135,7 @@ func service_error(status: int, code) -> String:
 func open():
  game.solo()
  var code = game.relay_access.text.strip_edges()
- if code.length()<32 or code.length()>128:
+ if code.length()<8 or code.length()>128:
   game.setup_menu.show()
   game.status.text = "Enter your private playtest access code first"
   game.relay_access.grab_focus()

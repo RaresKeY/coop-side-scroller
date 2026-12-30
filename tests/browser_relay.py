@@ -3,7 +3,7 @@
 Run under offscreen Gamescope. Invitation is read privately; never logged/saved.
 This same-machine test proves relay use, not independent access networks.
 """
-import argparse,functools,http.server,json,signal,subprocess,tempfile,threading,time,urllib.request
+import argparse,functools,http.server,json,signal,subprocess,sys,tempfile,threading,time,urllib.request
 from pathlib import Path
 from browser_cdp import CDP,QuietHandler
 ROOT=Path(__file__).resolve().parents[1]
@@ -31,8 +31,19 @@ def enter_code(page,text):
  page.call('Input.insertText',{'text':text})
  bounds=page.evaluate("(()=>{const r=document.querySelector('[data-ember-accept]').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()")
  page.click(bounds['x'],bounds['y'])
+def load_playtest_token():
+ config_dir=Path.home()/'.config/cloudflare-api'
+ data=json.loads((config_dir/'access-coop-side-scroller-issuer.json').read_text())
+ if data.get('vault')=='secret-service':
+  for candidate in [ROOT.parent/'tooling/cloudflare-api',Path.home()/'workspace/tooling/cloudflare-api']:
+   if (candidate/'invite_vault.py').is_file():
+    sys.path.insert(0,str(candidate))
+    break
+  import invite_vault
+  return invite_vault.load_invite(config_dir,'coop-side-scroller-issuer')
+ return data['token']
 def run(lobby=False, url=None):
- token=json.loads((Path.home()/'.config/cloudflare-api/access-coop-side-scroller-issuer.json').read_text())['token']
+ token=load_playtest_token()
  server=http.server.ThreadingHTTPServer(('127.0.0.1',27841),functools.partial(QuietHandler,directory=str(ROOT/'build/web')))
  threading.Thread(target=server.serve_forever,daemon=True).start();origin=url or 'http://127.0.0.1:27841'
  with tempfile.TemporaryDirectory(prefix='ember-relay-') as profile,(ROOT/'build/relay-browser.log').open('w') as log:

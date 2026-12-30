@@ -35,7 +35,10 @@ raise SystemExit(1 if findings else 0)
 def main():
  config=Path.home()/'.config/cloudflare-api'
  if config.is_symlink() or config.stat().st_mode&0o077: raise SystemExit('Private config permissions invalid.')
- receipt=json.loads((ROOT.parent/'tooling/cloudflare-api/.local/image.json').read_text())
+ receipt_path = ROOT.parent / 'tooling/cloudflare-api/.local/image.json'
+ if not receipt_path.is_file():
+  receipt_path = Path.home() / 'workspace/tooling/cloudflare-api/.local/image.json'
+ receipt=json.loads(receipt_path.read_text())
  command=['podman','run','--rm','--pull=never','--network=none','--read-only','--cap-drop=all','--security-opt=no-new-privileges','--pids-limit=32','--memory=128m','--userns=keep-id','--user',f'{os.getuid()}:{os.getgid()}','--label','io.rareskey.project=coop-side-scroller','--label','io.rareskey.purpose=publication-audit','--volume',f'{config}:/config:ro,Z','--interactive','--entrypoint','python',receipt['image_id'],'-c',AUDITOR]
  for source,target in [(Path.home()/'.runpod/config.toml','/runpod-config.toml'),(Path.home()/'.config/ember-coop-testing','/test-config'),(Path.home()/'.config/runpod-browser','/browser-config')]:
   if source.exists():command[command.index('--entrypoint'):command.index('--entrypoint')]=['--volume',f'{source}:{target}:ro,Z']

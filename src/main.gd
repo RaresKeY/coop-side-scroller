@@ -369,7 +369,7 @@ func show_pairing(role: String):
 
 func request_relay_credentials(generation: int) -> Dictionary:
  var code = relay_access.text.strip_edges()
- if code.length()<32 or code.length()>128:
+ if code.length()<8 or code.length()>128:
   rtc_fail("Enter the private playtest access code, or choose Direct only")
   return {}
  var request = HTTPRequest.new()

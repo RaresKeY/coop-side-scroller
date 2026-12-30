@@ -372,6 +372,13 @@ func scene_checks():
  fake_lobby.complete_request.emit() # Best-effort leave fixture.
  fake_lobby.room_id = "" # Fixture cleanup needs no HTTP leave.
  scene.solo()
+ scene.relay_access.text = "short77"
+ fake_lobby.open()
+ check(not fake_lobby.active,"Key shorter than 8 characters was accepted")
+ scene.relay_access.text = "ember-7k2m-9p4x"
+ fake_lobby.open()
+ check(fake_lobby.active,"Simple 15-character playtest key was rejected")
+ scene.solo()
  print("CONNECTION CODE/SETUP TEST ","FAIL" if failed else "PASS")
  scene.free()
  quit(1 if failed else 0)
