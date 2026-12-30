@@ -38,7 +38,7 @@ func verify():
 			"tile_fill_l.png", "tile_fill_m.png", "tile_fill_r.png",
 			"tile_plat_l.png", "tile_plat_m.png", "tile_plat_r.png",
 		]:
-			var path := base + tname
+			var path: String = base + str(tname)
 			check(ResourceLoader.exists(path), "Missing tile: " + path)
 			var im := _load_image(path)
 			check(im != null and not im.is_empty(), "Failed to read image: " + path)

@@ -396,8 +396,8 @@ func _draw():
 			var fw := float(md.w)
 			var fh := float(md.h)
 			var fidx := (int(_time_sec * hfps) % fcount) if is_active else 0
-			var draw_h := hr.size.y if is_active else maxf(6.0, hr.size.y * 0.28)
-			var draw_y := hr.end.y - draw_h
+			var haz_draw_h := hr.size.y if is_active else maxf(6.0, hr.size.y * 0.28)
+			var draw_y := hr.end.y - haz_draw_h
 			var tile_w := maxf(12.0, hr.size.y * (fw / maxf(1.0, fh)))
 			var mod := Color.WHITE if is_active else Color(0.55, 0.55, 0.62, 0.55)
 			var src_y := 0.0 if is_active else fh * 0.65
@@ -407,7 +407,7 @@ func _draw():
 				var seg_w := minf(tile_w, hr.end.x - x)
 				draw_texture_rect_region(
 					htex,
-					Rect2(x, draw_y, seg_w, draw_h),
+					Rect2(x, draw_y, seg_w, haz_draw_h),
 					Rect2(float(fidx) * fw, src_y, fw * (seg_w / tile_w), src_h),
 					mod
 				)

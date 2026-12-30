@@ -372,6 +372,7 @@ Deno.test("2-Step Private Rooms: 401/403 stays on key gate, 200 transitions to O
 
 Deno.test("WebRTC signaling contract: negotiated DataChannels, ConnectionCodes envelope, /v1/ice headers", () => {
   assert(SRC.includes("id: 1, negotiated: true, ordered: true"), "Chat channel must be id:1 negotiated ordered");
+  assert(SRC.includes("id: 2, negotiated: true, ordered: true, maxRetransmits: 0"), "Ordered channel must be id:2 negotiated ordered unreliable");
   assert(SRC.includes("id: 3, negotiated: true, ordered: false, maxRetransmits: 0"), "Gameplay channel must be id:3 negotiated unordered");
   assert(SRC.includes("game: 'ember-coop'"), "Envelope must include game: ember-coop");
   assert(SRC.includes("version: 2"), "Envelope must include version: 2");

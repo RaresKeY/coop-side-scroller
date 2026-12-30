@@ -399,9 +399,9 @@ func _on_lobby_action(action: String, payload: Dictionary) -> void:
 			# Strictly memory-only sync to SettingsPanel (never saved to disk).
 			game_ui.get_settings_panel().set_playtest_key(candidate)
 			game_ui.get_lobby_panel().set_key_error("")
-			var prefill := game_ui.get_prefill_room()
+			var prefill: String = str(game_ui.get_prefill_room())
 			if not prefill.is_empty():
-				var as_ctrl := game_ui.is_prefill_controller()
+				var as_ctrl: bool = bool(game_ui.is_prefill_controller())
 				game_ui.clear_prefill_room()
 				if as_ctrl:
 					game_ui.get_settings_panel().set_play_mode("shared_screen", "controller")

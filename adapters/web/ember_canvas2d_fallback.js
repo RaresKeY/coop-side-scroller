@@ -68,6 +68,7 @@
   let lastLobbyPeers = [];
   let guestPc = null;
   let guestGameChan = null;
+  let guestOrderedChan = null;
   let guestChatChan = null;
   let guestEpoch = 0;
   let guestSig = '';
@@ -1633,6 +1634,7 @@
   function closePeerEntry(entry) {
     if (!entry) return;
     try { entry.gameChan?.close(); } catch { /* ignore */ }
+    try { entry.orderedChan?.close(); } catch { /* ignore */ }
     try { entry.chatChan?.close(); } catch { /* ignore */ }
     try { entry.pc?.close(); } catch { /* ignore */ }
   }
@@ -1641,9 +1643,10 @@
     for (const entry of roomPeers.values()) closePeerEntry(entry);
     roomPeers.clear();
     try { guestGameChan?.close(); } catch { /* ignore */ }
+    try { guestOrderedChan?.close(); } catch { /* ignore */ }
     try { guestChatChan?.close(); } catch { /* ignore */ }
     try { guestPc?.close(); } catch { /* ignore */ }
-    guestGameChan = null; guestChatChan = null; guestPc = null;
+    guestGameChan = null; guestOrderedChan = null; guestChatChan = null; guestPc = null;
     guestSig = ''; guestAppliedRemote = ''; guestPublishing = false;
   }
 
@@ -1784,11 +1787,16 @@
   }
 
   function attachNegotiatedChannels(pc, remoteSlot, onOpen) {
+    // Godot 4 WebRTCMultiplayerPeer creates id:1 (reliable), id:2 (ordered unreliable),
+    // and id:3 (unordered unreliable) and waits for all three before peer_connected.
     const chatChan = pc.createDataChannel('chat', { id: 1, negotiated: true, ordered: true });
+    const orderedChan = pc.createDataChannel('ordered', { id: 2, negotiated: true, ordered: true, maxRetransmits: 0 });
     const gameChan = pc.createDataChannel('gameplay', { id: 3, negotiated: true, ordered: false, maxRetransmits: 0 });
     chatChan.binaryType = 'arraybuffer';
+    orderedChan.binaryType = 'arraybuffer';
     gameChan.binaryType = 'arraybuffer';
     chatChan.addEventListener('message', (e) => handleIncomingFramed(remoteSlot, e.data));
+    orderedChan.addEventListener('message', (e) => handleIncomingFramed(remoteSlot, e.data));
     gameChan.addEventListener('message', (e) => handleIncomingFramed(remoteSlot, e.data));
     gameChan.addEventListener('open', () => {
       peerEstablished = true;
@@ -1803,7 +1811,7 @@
       }
       if (lobbyOpen) renderLobby();
     });
-    return { chatChan, gameChan };
+    return { chatChan, orderedChan, gameChan };
   }
 
   async function ensureHostOffer(slot, epoch) {
@@ -1812,7 +1820,7 @@
     if (entry && entry.epoch === epoch && (entry.publishing || entry.offerSig)) return;
     if (entry) closePeerEntry(entry);
     const session = randomHex32();
-    entry = { slot, epoch, session, pc: null, gameChan: null, chatChan: null, offerSig: '', appliedAnswer: '', connected: false, publishing: true };
+    entry = { slot, epoch, session, pc: null, gameChan: null, orderedChan: null, chatChan: null, offerSig: '', appliedAnswer: '', connected: false, publishing: true };
     roomPeers.set(slot, entry);
     roomConnStatus = `Preparing connection for P${slot}…`;
     if (lobbyOpen) renderLobby();
@@ -1822,12 +1830,13 @@
     const policy = (roomRoute === 'relay' || epoch === 1) ? 'relay' : 'all';
     const pc = new RTCPeerConnection({ iceServers: servers, iceTransportPolicy: policy });
     entry.pc = pc;
-    const { chatChan, gameChan } = attachNegotiatedChannels(pc, slot, () => {
+    const { chatChan, orderedChan, gameChan } = attachNegotiatedChannels(pc, slot, () => {
       entry.connected = true;
       coreCmd(3, slot, 1);
       sendChatPacket({ slot: 1, name: playerName, text: `${playerName} joined.` });
     });
     entry.chatChan = chatChan;
+    entry.orderedChan = orderedChan;
     entry.gameChan = gameChan;
     pc.addEventListener('connectionstatechange', () => {
       if (pc.connectionState === 'connected') { entry.connected = true; peerEstablished = true; roomConnStatus = 'Connected'; }
@@ -1882,13 +1891,14 @@
     const policy = (roomRoute === 'relay' || epoch === 1) ? 'relay' : 'all';
     const pc = new RTCPeerConnection({ iceServers: servers, iceTransportPolicy: policy });
     guestPc = pc;
-    const { chatChan, gameChan } = attachNegotiatedChannels(pc, 1, () => {
+    const { chatChan, orderedChan, gameChan } = attachNegotiatedChannels(pc, 1, () => {
       peerEstablished = true;
       roomConnStatus = 'Connected';
       screen = isControllerSuppressed() ? 'controller' : 'playing';
       renderUI();
     });
     guestChatChan = chatChan;
+    guestOrderedChan = orderedChan;
     guestGameChan = gameChan;
     pc.addEventListener('connectionstatechange', () => {
       if (pc.connectionState === 'connected') {
