@@ -59,6 +59,7 @@ var _equipped_weapon_id := 0
 var _chat_open := false
 var _safe_area := {"top": 0.0, "right": 0.0, "bottom": 0.0, "left": 0.0}
 var _prefill_room := ""
+var _prefill_controller := false
 
 # Title / Play screen widgets
 var _title_layer: Control
@@ -81,7 +82,10 @@ func _ready() -> void:
 	_sync_from_settings()
 	resized.connect(_on_resized)
 	_on_resized()
-	show_screen("controller" if (get_play_mode() == "shared_screen" and get_shared_role() == "controller") else "title")
+	if not _prefill_room.is_empty():
+		show_screen("lobby")
+	else:
+		show_screen("controller" if (get_play_mode() == "shared_screen" and get_shared_role() == "controller") else "title")
 
 
 func _build_children() -> void:
@@ -250,7 +254,10 @@ func _build_title_screen() -> void:
 	_rooms_cta_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_rooms_cta_btn.custom_minimum_size = Vector2(0, 48)
 	_style_btn(_rooms_cta_btn, false)
-	_rooms_cta_btn.pressed.connect(func(): show_screen("lobby"))
+	_rooms_cta_btn.pressed.connect(func():
+		show_screen("lobby")
+		lobby_action.emit("open", {})
+	)
 	cta_row.add_child(_rooms_cta_btn)
 
 	_ctrl_cta_btn = Button.new()
@@ -275,11 +282,12 @@ func _apply_web_mobile_params() -> void:
 	var parsed = JSON.parse_string(str(mobile.query()))
 	if not parsed is Dictionary:
 		return
+	var is_ctrl := _to_bool(parsed.get("controller", false))
 	var room := str(parsed.get("room", "")).strip_edges().to_upper()
 	if room.length() == 8 and room.is_valid_hex_number(false):
 		_prefill_room = room
-		lobby_panel.set_prefill_room(room)
-	var is_ctrl := _to_bool(parsed.get("controller", false))
+		_prefill_controller = is_ctrl
+		lobby_panel.set_prefill_room(room, is_ctrl)
 	if is_ctrl:
 		settings_panel.set_play_mode("shared_screen", "controller")
 	var safe = parsed.get("safeArea", null)
@@ -308,6 +316,7 @@ func _sync_from_settings() -> void:
 	var role := str(s.get("shared_role", "host"))
 	touch_controls.set_mode(str(s.get("touch_mode", "auto")))
 	lobby_panel.set_mode(mode, role)
+	lobby_panel.set_player_name(str(s.get("player_name", "Adventurer")))
 	_refresh_picker_styles()
 	_refresh_mode_badge()
 
@@ -370,6 +379,7 @@ func _on_weapon_selected(weapon_id: int) -> void:
 func _on_settings_changed(s: Dictionary) -> void:
 	touch_controls.set_mode(str(s.get("touch_mode", "auto")))
 	lobby_panel.set_mode(str(s.get("play_mode", "direct")), str(s.get("shared_role", "host")))
+	lobby_panel.set_player_name(str(s.get("player_name", "Adventurer")))
 	_refresh_mode_badge()
 	_update_input_blocking()
 	settings_changed.emit(s)
@@ -515,6 +525,35 @@ func get_selected_stage() -> int:
 
 func is_world_render_suppressed() -> bool:
 	return get_play_mode() == "shared_screen" and get_shared_role() == "controller"
+
+
+func bind_browser_entries(binder: Callable) -> void:
+	if lobby_panel != null:
+		lobby_panel.bind_browser_entries(binder)
+	if settings_panel != null:
+		settings_panel.bind_browser_entries(binder)
+
+
+func set_prefill_room(room_id: String, as_controller: bool = false) -> void:
+	_prefill_room = room_id.strip_edges().to_upper().left(8)
+	_prefill_controller = as_controller if not _prefill_room.is_empty() else false
+	if lobby_panel != null:
+		lobby_panel.set_prefill_room(_prefill_room, _prefill_controller)
+
+
+func get_prefill_room() -> String:
+	return _prefill_room
+
+
+func is_prefill_controller() -> bool:
+	return _prefill_controller
+
+
+func clear_prefill_room() -> void:
+	_prefill_room = ""
+	_prefill_controller = false
+	if lobby_panel != null:
+		lobby_panel.set_prefill_room("", false)
 
 
 func get_arsenal_drawer() -> Control:

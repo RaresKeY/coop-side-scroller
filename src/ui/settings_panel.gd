@@ -394,6 +394,15 @@ func set_playtest_key(value: String) -> void:
 		_update_key_status()
 
 
+func bind_browser_entries(binder: Callable) -> void:
+	if not binder.is_valid():
+		return
+	if _name_edit != null:
+		binder.call(_name_edit, "Your player name", 24, false, Callable())
+	if _key_edit != null:
+		binder.call(_key_edit, "Private playtest key", 128, true, Callable())
+
+
 func get_playtest_key() -> String:
 	return _playtest_key
 

@@ -65,6 +65,7 @@ func _run() -> void:
 	await _test_arsenal_drawer()
 	await _test_settings_and_secret_hygiene()
 	await _test_game_ui_modes_and_layouts()
+	await _test_lobby_panel_3_step_flow()
 	await _test_network_session_4p()
 	await _test_player_chat_4p()
 
@@ -289,6 +290,81 @@ func _test_game_ui_modes_and_layouts() -> void:
 	ui.queue_free()
 
 
+func _test_lobby_panel_3_step_flow() -> void:
+	var lp := LobbyPanelScript.new()
+	lp.size = Vector2(960, 540)
+	root.add_child(lp)
+	await process_frame
+
+	var actions: Array = []
+	lp.lobby_action.connect(func(a: String, p: Dictionary): actions.append({"action": a, "payload": p}))
+
+	# Step 1: opens on Playtest Key Gate when unverified
+	lp.open_panel()
+	check(lp.get_view_mode() == "key_gate", "LobbyPanel opens on Step 1 key_gate when unverified")
+	check(lp._key_gate_box.visible and not lp._directory_box.visible and not lp._room_box.visible, "Only Step 1 visible initially")
+
+	# Prefill room badge on Step 1
+	lp.set_prefill_room("aabbccdd", true)
+	lp._apply_view_mode()
+	check(lp.get_prefill_room() == "AABBCCDD" and lp.is_prefill_controller(), "LobbyPanel stores uppercased prefill room & controller flag")
+	check(lp._key_prefill_label.visible and lp._key_prefill_label.text.contains("AABBCCDD"), "Step 1 shows prefill room notice")
+
+	# Invalid key error stays on Step 1
+	lp.update_lobby({"key_verified": false, "room_id": "", "error": "Playtest key invalid or expired (HTTP 401 · access_denied)"})
+	check(lp.get_view_mode() == "key_gate", "Invalid key keeps user on Step 1")
+	check(lp._key_error_label.visible and lp._key_error_label.text.contains("401"), "Step 1 displays inline 401 error")
+
+	# Submitting key emits verify_key
+	lp.get_key_edit().text = "ember-verify-1234"
+	lp._continue_btn.pressed.emit()
+	check(actions.size() == 1 and str(actions[0]["action"]) == "verify_key", "Continue button emits verify_key")
+
+	# Step 2: verified -> Open Rooms directory, key field cleared
+	var rooms_data := [
+		{"id": "A1B2C3D4", "name": "Ruins Run", "players": 1, "maxPlayers": 4, "mode": "direct"},
+		{"id": "DEADBEEF", "name": "Couch Party", "players": 2, "maxPlayers": 4, "mode": "shared_screen"},
+	]
+	lp.update_lobby({"key_verified": true, "room_id": "", "rooms": rooms_data, "status": "Choose an open room or create yours."})
+	check(lp.get_view_mode() == "directory", "Verified key transitions directly to Step 2 directory")
+	check(lp.get_key_edit().text.is_empty(), "Verified key cleared from hidden LineEdit")
+	check(not lp._key_gate_box.visible and lp._directory_box.visible and not lp._room_box.visible, "Only Step 2 visible after verify")
+	check(lp.get_rooms_list().get_child_count() == 2, "Directory lists both open rooms")
+	var first_btn: Button = lp.get_rooms_list().get_child(0) as Button
+	check(first_btn != null and first_btn.text.contains("Join A1B2C3D4 · 1/4 · Direct · Ruins Run"), "Join button formats room summary cleanly")
+	var second_btn: Button = lp.get_rooms_list().get_child(1) as Button
+	check(second_btn != null and second_btn.text.contains("TV"), "Shared screen room tagged TV")
+
+	# Unchanged list preserves existing button instance (focus safe)
+	lp.update_lobby({"key_verified": true, "room_id": "", "rooms": rooms_data, "status": "Choose an open room or create yours."})
+	check(lp.get_rooms_list().get_child(0) == first_btn, "Unchanged room list preserves existing button node")
+
+	# Error refresh clears stale buttons
+	lp.update_lobby({"key_verified": true, "room_id": "", "rooms": rooms_data, "error": "Room service unavailable (HTTP 503 · lobby_unavailable)"})
+	check(lp.get_rooms_list().get_child_count() == 0, "Failed refresh clears stale room Join buttons")
+
+	# Step 3: Active Room hides directory clutter & shows TLS retry when offered
+	lp.update_lobby({
+		"key_verified": true,
+		"room_id": "A1B2C3D4",
+		"seats": [{"slot": 1, "connected": true, "controller_only": false, "hero_class": 0}],
+		"retry_supported": true,
+		"setup_failed": true,
+		"error": "Connection timed out.",
+	})
+	check(lp.get_view_mode() == "room", "Room ID transitions to Step 3 active room view")
+	check(not lp._directory_box.visible and lp._room_box.visible, "Directory clutter hidden during Step 3")
+	check(lp._retry_btn.visible and not lp._retry_btn.disabled, "TLS 443 retry button shown after setup failure")
+
+	# Returning to directory and clicking Change Key returns to Step 1
+	lp.update_lobby({"key_verified": true, "room_id": "", "rooms": [], "status": "No open rooms"})
+	check(lp.get_view_mode() == "directory" and lp._change_key_btn.visible, "Change Key button visible in directory")
+	lp._change_key_btn.pressed.emit()
+	check(lp.get_view_mode() == "key_gate", "Change Key returns to Step 1 key_gate")
+	check(str(actions[actions.size() - 1]["action"]) == "change_key", "Change Key emits change_key action")
+	lp.queue_free()
+
+
 func _test_network_session_4p() -> void:
 	var ns := NetworkSessionScript.new()
 	root.add_child(ns)
@@ -331,6 +407,71 @@ func _test_network_session_4p() -> void:
 		],
 	})
 	check(disconnected_events == [3], "Dropping slot 3 emits disconnect only for slot 3")
+
+	# ICE transport policy & strict TLS 443 enforcement
+	var mixed_servers := [
+		{"urls": ["stun:stun.cloudflare.com:3478"]},
+		{"urls": ["turn:turn.cloudflare.com:3478?transport=udp", "turns:turn.cloudflare.com:443?transport=tcp"], "username": "u", "credential": "c"},
+	]
+	var udp_only_servers := [
+		{"urls": ["turn:turn.cloudflare.com:3478?transport=udp"], "username": "u", "credential": "c"},
+	]
+	var cfg_r0 := NetworkSessionScript.build_rtc_config(mixed_servers, 0, 0)
+	check(str(cfg_r0.get("iceTransportPolicy", "")) == "all", "Route 0 uses iceTransportPolicy=all")
+	var cfg_r2 := NetworkSessionScript.build_rtc_config(mixed_servers, 2, 0)
+	check(str(cfg_r2.get("iceTransportPolicy", "")) == "all", "Route 2 uses iceTransportPolicy=all")
+	var cfg_r1 := NetworkSessionScript.build_rtc_config(mixed_servers, 1, 0)
+	check(str(cfg_r1.get("iceTransportPolicy", "")) == "relay", "Route 1 enforces iceTransportPolicy=relay")
+	var cfg_r3 := NetworkSessionScript.build_rtc_config(mixed_servers, 3, 0)
+	check(str(cfg_r3.get("iceTransportPolicy", "")) == "relay", "Route 3 enforces iceTransportPolicy=relay")
+	check(cfg_r3.get("iceServers", []).size() == 1 and cfg_r3["iceServers"][0]["urls"] == ["turns:turn.cloudflare.com:443?transport=tcp"], "Route 3 retains only turns:443")
+	var cfg_r3_fail := NetworkSessionScript.build_rtc_config(udp_only_servers, 3, 0)
+	check(cfg_r3_fail.has("error"), "Route 3 fails explicitly when TLS 443 credentials missing")
+	var cfg_e1_fail := NetworkSessionScript.build_rtc_config(udp_only_servers, 0, 1)
+	check(cfg_e1_fail.has("error"), "Epoch 1 fails explicitly when TLS 443 credentials missing")
+
+	# ICE gathering completion / 2.5s settle / relay requirement checks
+	var entry_host_only := {
+		"pending_sdp": "v=0\r\n",
+		"ice": [["0", 0, "candidate:1 1 udp 2130706431 192.168.1.2 50000 typ host"]],
+		"signal_finished": false,
+		"first_usable_ms": 1000,
+	}
+	check(not NetworkSessionScript.should_finalize_gathering(entry_host_only, false, 1100, 0, 0), "Does NOT finalize on first non-relay candidate before settle")
+	check(NetworkSessionScript.should_finalize_gathering(entry_host_only, false, 3600, 0, 0), "Finalizes route 0 after 2.5s settle window")
+	check(NetworkSessionScript.should_finalize_gathering(entry_host_only, true, 1100, 0, 0), "Finalizes route 0 immediately when gathering complete")
+	check(not NetworkSessionScript.should_finalize_gathering(entry_host_only, false, 9000, 1, 0), "Relay-only route waits for relay candidate even after settle")
+	check(not NetworkSessionScript.should_finalize_gathering(entry_host_only, true, 9000, 3, 1), "TLS/relay-only does not finalize with zero relay candidates")
+
+	var entry_with_relay := {
+		"pending_sdp": "v=0\r\n",
+		"ice": [
+			["0", 0, "candidate:1 1 udp 2130706431 192.168.1.2 50000 typ host"],
+			["0", 0, "candidate:2 1 udp 16777215 198.51.100.1 40000 typ relay raddr 192.168.1.2 rport 50000"],
+		],
+		"signal_finished": false,
+		"first_usable_ms": 1000,
+	}
+	check(not NetworkSessionScript.should_finalize_gathering(entry_with_relay, false, 2000, 1, 0), "Relay route waits 2.5s settle after relay candidate arrives")
+	check(NetworkSessionScript.should_finalize_gathering(entry_with_relay, false, 3600, 1, 0), "Relay route finalizes after 2.5s settle with relay candidate")
+	check(NetworkSessionScript.should_finalize_gathering(entry_with_relay, true, 1200, 3, 1), "TLS route finalizes immediately on gathering complete with relay")
+
+	# Key verification, directory_generation & sticky transport_established
+	var bad_res: Dictionary = await ns.verify_and_open_lobby("short")
+	check(not bool(bad_res.get("ok", false)) and not ns.key_verified, "Short key fails verification cleanly")
+	ns.key_verified = true
+	ns.set_playtest_key("ember-test-key-999")
+	ns.key_verified = true
+	var gen_before := ns.directory_generation
+	ns.clear_verified_key()
+	check(not ns.key_verified and ns.playtest_key.is_empty() and ns.directory_generation > gen_before, "clear_verified_key clears state and bumps directory_generation")
+
+	# Verify directory_generation is retired when close() runs and transport_established resets
+	ns.transport_established = true
+	check(bool(ns.get_lobby_state().get("transport_established", false)), "Lobby state exposes transport_established")
+	var gen2 := ns.directory_generation
+	ns.close()
+	check(not ns.transport_established and ns.directory_generation > gen2, "close() resets transport_established and retires directory_generation")
 	ns.queue_free()
 
 

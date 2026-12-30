@@ -1,8 +1,11 @@
 class_name LobbyPanel
 extends Control
 
-## Responsive 4-player Private Lobby panel + collapsible Shared Screen Host banner
-## with embedded pure-GDScript QR code and live P1-P4 seat badges.
+## Clean 3-step Private Rooms flow:
+##   Step 1 ("key_gate"):  Playtest Key Gate (memory-only, verified live)
+##   Step 2 ("directory"): Open Rooms Directory + Create Room + Join by ID
+##   Step 3 ("room"):      Active Room / Connecting view (QR, P1-P4 seats, TLS retry)
+## Plus collapsible Shared Screen Host QR banner during active gameplay.
 
 signal lobby_action(action: String, payload: Dictionary)
 signal closed()
@@ -10,11 +13,12 @@ signal closed()
 const QrCodeScript := preload("res://src/ui/qr_code.gd")
 
 const DEFAULT_JOIN_BASE := "https://rareskey.github.io/coop-side-scroller/"
-const BG_DARK := Color(0.055, 0.050, 0.048, 0.94)
+const BG_DARK := Color(0.055, 0.050, 0.048, 0.95)
 const SURFACE := Color(0.105, 0.090, 0.080, 0.95)
 const GOLD := Color("e6b85c")
 const GOLD_DIM := Color(0.902, 0.722, 0.361, 0.32)
 const EMBER := Color("d86b28")
+const CORAL := Color("f08a6c")
 const TEXT_MAIN := Color("f3ead7")
 const TEXT_MUTED := Color("b8aa92")
 const SLOT_COLORS := [Color("e8b954"), Color("68c4d8"), Color("e07b5a"), Color("8cd47e")]
@@ -24,27 +28,55 @@ var play_mode := "direct" # "direct" | "shared_screen"
 var shared_role := "host" # "host" | "controller"
 var banner_collapsed := false
 var _last_state: Dictionary = {}
+var _view_mode := "key_gate" # "key_gate" | "directory" | "room"
+var _key_verified := false
+var _verifying := false
+var _prefill_room := ""
+var _prefill_controller := false
+var _listed_sig := ""
+var _browser_binder: Callable = Callable()
 
-# Directory / Join sheet
+# Overlay & sheet
 var _backdrop: ColorRect
 var _sheet: PanelContainer
+var _title_label: Label
+var _change_key_btn: Button
+var _close_btn: Button
+
+# Step 1: Playtest Key Gate
+var _key_gate_box: VBoxContainer
+var _key_edit: LineEdit
+var _key_prefill_label: Label
+var _key_error_label: Label
+var _continue_btn: Button
+var _key_back_btn: Button
+
+# Step 2: Open Rooms Directory
+var _directory_box: VBoxContainer
 var _status_label: Label
+var _player_name_edit: LineEdit
+var _rooms_list: VBoxContainer
 var _room_name_edit: LineEdit
 var _max_players_opt: OptionButton
+var _mode_direct_btn: Button
+var _mode_shared_btn: Button
 var _controller_check: CheckButton
 var _create_btn: Button
 var _refresh_btn: Button
-var _leave_btn: Button
-var _retry_btn: Button
-var _rooms_list: VBoxContainer
 var _direct_join_edit: LineEdit
 var _direct_join_btn: Button
-var _sheet_qr_box: VBoxContainer
+
+# Step 3: Active Room / Connecting View
+var _room_box: VBoxContainer
+var _room_status_label: Label
 var _sheet_qr_view: Control
 var _sheet_room_label: Label
 var _sheet_url_label: Label
 var _sheet_seats_row: HBoxContainer
-var _listed_sig := ""
+var _room_footer: HBoxContainer
+var _retry_btn: Button
+var _play_now_btn: Button
+var _leave_btn: Button
 
 # Collapsible corner banner for Shared Screen Host during active gameplay
 var _host_banner: PanelContainer
@@ -62,6 +94,7 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_build_lobby_sheet()
 	_build_host_banner()
+	_apply_view_mode()
 	resized.connect(func(): apply_responsive_layout(size))
 	apply_responsive_layout(size)
 	_sheet.hide()
@@ -71,7 +104,7 @@ func _ready() -> void:
 
 func _build_lobby_sheet() -> void:
 	_backdrop = ColorRect.new()
-	_backdrop.color = Color(0.02, 0.015, 0.015, 0.62)
+	_backdrop.color = Color(0.02, 0.015, 0.015, 0.65)
 	_backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
 	_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(_backdrop)
@@ -88,26 +121,39 @@ func _build_lobby_sheet() -> void:
 	_sheet.add_child(frame)
 
 	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 6)
 	frame.add_child(header)
-	var title := Label.new()
-	title.text = "Private Rooms (Up to 4P)"
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title.add_theme_font_size_override("font_size", 18)
-	title.add_theme_color_override("font_color", GOLD)
-	header.add_child(title)
-	var close_btn := Button.new()
-	close_btn.text = "Close"
-	close_btn.custom_minimum_size = Vector2(72, 44)
-	_style_btn(close_btn, false)
-	close_btn.pressed.connect(close_panel)
-	header.add_child(close_btn)
 
-	_status_label = Label.new()
-	_status_label.text = "Enter your playtest key in Settings, then create or join a room."
-	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_status_label.add_theme_font_size_override("font_size", 12)
-	_status_label.add_theme_color_override("font_color", TEXT_MUTED)
-	frame.add_child(_status_label)
+	_title_label = Label.new()
+	_title_label.text = "Private Playtest Access"
+	_title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_title_label.add_theme_font_size_override("font_size", 18)
+	_title_label.add_theme_color_override("font_color", GOLD)
+	header.add_child(_title_label)
+
+	_change_key_btn = Button.new()
+	_change_key_btn.text = "Change Key"
+	_change_key_btn.custom_minimum_size = Vector2(96, 44)
+	_style_btn(_change_key_btn, false)
+	_change_key_btn.pressed.connect(func():
+		_key_verified = false
+		_listed_sig = ""
+		_clear_rooms()
+		if _key_edit != null:
+			_key_edit.text = ""
+		set_key_error("")
+		_view_mode = "key_gate"
+		_apply_view_mode()
+		lobby_action.emit("change_key", {})
+	)
+	header.add_child(_change_key_btn)
+
+	_close_btn = Button.new()
+	_close_btn.text = "Close"
+	_close_btn.custom_minimum_size = Vector2(72, 44)
+	_style_btn(_close_btn, false)
+	_close_btn.pressed.connect(close_panel)
+	header.add_child(_close_btn)
 
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -117,13 +163,169 @@ func _build_lobby_sheet() -> void:
 
 	var body := VBoxContainer.new()
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	body.add_theme_constant_override("separation", 8)
+	body.add_theme_constant_override("separation", 10)
 	scroll.add_child(body)
 
-	# Create controls
+	_build_key_gate(body)
+	_build_directory(body)
+	_build_room_view(body)
+
+	# Footer actions (Step 3 only)
+	_room_footer = HBoxContainer.new()
+	_room_footer.add_theme_constant_override("separation", 8)
+	frame.add_child(_room_footer)
+
+	_retry_btn = Button.new()
+	_retry_btn.text = "Retry with Compatibility (TLS 443)"
+	_retry_btn.custom_minimum_size.y = 44
+	_retry_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_style_btn(_retry_btn, true)
+	_retry_btn.hide()
+	_retry_btn.pressed.connect(func():
+		_retry_btn.disabled = true
+		lobby_action.emit("retry_tls", {})
+	)
+	_room_footer.add_child(_retry_btn)
+
+	_play_now_btn = Button.new()
+	_play_now_btn.text = "Play Now"
+	_play_now_btn.custom_minimum_size.y = 44
+	_play_now_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_style_btn(_play_now_btn, true)
+	_play_now_btn.pressed.connect(func(): lobby_action.emit("play_now", {}))
+	_room_footer.add_child(_play_now_btn)
+
+	_leave_btn = Button.new()
+	_leave_btn.text = "Leave Room"
+	_leave_btn.custom_minimum_size.y = 44
+	_leave_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_style_btn(_leave_btn, false)
+	_leave_btn.pressed.connect(func(): lobby_action.emit("leave", {}))
+	_room_footer.add_child(_leave_btn)
+
+
+func _build_key_gate(parent: VBoxContainer) -> void:
+	_key_gate_box = VBoxContainer.new()
+	_key_gate_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_key_gate_box.add_theme_constant_override("separation", 10)
+	parent.add_child(_key_gate_box)
+
+	var subtitle := Label.new()
+	subtitle.text = "Enter your playtest key to view and join rooms (memory only)"
+	subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	subtitle.add_theme_font_size_override("font_size", 13)
+	subtitle.add_theme_color_override("font_color", TEXT_MUTED)
+	_key_gate_box.add_child(subtitle)
+
+	_key_prefill_label = Label.new()
+	_key_prefill_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_key_prefill_label.add_theme_font_size_override("font_size", 12)
+	_key_prefill_label.add_theme_color_override("font_color", GOLD)
+	_key_prefill_label.hide()
+	_key_gate_box.add_child(_key_prefill_label)
+
+	_key_edit = LineEdit.new()
+	_key_edit.secret = true
+	_key_edit.max_length = 128
+	_key_edit.placeholder_text = "Playtest key (8–128 characters)"
+	_key_edit.custom_minimum_size.y = 44
+	_key_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_key_edit.text_submitted.connect(func(_val: String): _submit_key())
+	_key_gate_box.add_child(_key_edit)
+
+	_key_error_label = Label.new()
+	_key_error_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_key_error_label.add_theme_font_size_override("font_size", 12)
+	_key_error_label.add_theme_color_override("font_color", CORAL)
+	_key_error_label.hide()
+	_key_gate_box.add_child(_key_error_label)
+
+	var btn_row := HBoxContainer.new()
+	btn_row.add_theme_constant_override("separation", 8)
+	_key_gate_box.add_child(btn_row)
+
+	_continue_btn = Button.new()
+	_continue_btn.text = "Continue"
+	_continue_btn.custom_minimum_size.y = 44
+	_continue_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_style_btn(_continue_btn, true)
+	_continue_btn.pressed.connect(_submit_key)
+	btn_row.add_child(_continue_btn)
+
+	_key_back_btn = Button.new()
+	_key_back_btn.text = "Back"
+	_key_back_btn.custom_minimum_size = Vector2(96, 44)
+	_style_btn(_key_back_btn, false)
+	_key_back_btn.pressed.connect(close_panel)
+	btn_row.add_child(_key_back_btn)
+
+
+func _build_directory(parent: VBoxContainer) -> void:
+	_directory_box = VBoxContainer.new()
+	_directory_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_directory_box.add_theme_constant_override("separation", 8)
+	parent.add_child(_directory_box)
+
+	_status_label = Label.new()
+	_status_label.text = "Loading private rooms…"
+	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_status_label.add_theme_font_size_override("font_size", 12)
+	_status_label.add_theme_color_override("font_color", TEXT_MUTED)
+	_directory_box.add_child(_status_label)
+
+	# Compact Player Name row
+	var name_row := HBoxContainer.new()
+	name_row.add_theme_constant_override("separation", 8)
+	_directory_box.add_child(name_row)
+	var name_lbl := Label.new()
+	name_lbl.text = "Name"
+	name_lbl.custom_minimum_size.x = 48
+	name_lbl.add_theme_color_override("font_color", TEXT_MAIN)
+	name_row.add_child(name_lbl)
+	_player_name_edit = LineEdit.new()
+	_player_name_edit.text = "Adventurer"
+	_player_name_edit.placeholder_text = "Your player name (1–24 chars)"
+	_player_name_edit.max_length = 24
+	_player_name_edit.custom_minimum_size.y = 44
+	_player_name_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_player_name_edit.text_changed.connect(func(val: String):
+		lobby_action.emit("player_name", {"name": val})
+	)
+	name_row.add_child(_player_name_edit)
+
+	# Open Rooms list prominently at top
+	var rooms_head := HBoxContainer.new()
+	rooms_head.add_theme_constant_override("separation", 8)
+	_directory_box.add_child(rooms_head)
+	var rooms_lbl := Label.new()
+	rooms_lbl.text = "OPEN ROOMS"
+	rooms_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rooms_lbl.add_theme_font_size_override("font_size", 11)
+	rooms_lbl.add_theme_color_override("font_color", GOLD)
+	rooms_head.add_child(rooms_lbl)
+	_refresh_btn = Button.new()
+	_refresh_btn.text = "Refresh"
+	_refresh_btn.custom_minimum_size = Vector2(88, 36)
+	_style_btn(_refresh_btn, false)
+	_refresh_btn.pressed.connect(func(): lobby_action.emit("refresh", {}))
+	rooms_head.add_child(_refresh_btn)
+
+	_rooms_list = VBoxContainer.new()
+	_rooms_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_rooms_list.add_theme_constant_override("separation", 6)
+	_directory_box.add_child(_rooms_list)
+	_rebuild_rooms([])
+
+	# Clean Create Room section below
+	var create_lbl := Label.new()
+	create_lbl.text = "CREATE ROOM"
+	create_lbl.add_theme_font_size_override("font_size", 11)
+	create_lbl.add_theme_color_override("font_color", GOLD)
+	_directory_box.add_child(create_lbl)
+
 	var create_row := HBoxContainer.new()
 	create_row.add_theme_constant_override("separation", 8)
-	body.add_child(create_row)
+	_directory_box.add_child(create_row)
 	_room_name_edit = LineEdit.new()
 	_room_name_edit.text = "Ember Party"
 	_room_name_edit.max_length = 32
@@ -133,21 +335,42 @@ func _build_lobby_sheet() -> void:
 	create_row.add_child(_room_name_edit)
 
 	_max_players_opt = OptionButton.new()
-	_max_players_opt.custom_minimum_size = Vector2(80, 44)
+	_max_players_opt.custom_minimum_size = Vector2(76, 44)
 	_max_players_opt.add_item("2P", 2)
 	_max_players_opt.add_item("3P", 3)
 	_max_players_opt.add_item("4P", 4)
 	_max_players_opt.selected = 2 # default 4P
 	create_row.add_child(_max_players_opt)
 
+	var mode_row := HBoxContainer.new()
+	mode_row.add_theme_constant_override("separation", 8)
+	_directory_box.add_child(mode_row)
+	_mode_direct_btn = Button.new()
+	_mode_direct_btn.text = "Direct"
+	_mode_direct_btn.custom_minimum_size.y = 44
+	_mode_direct_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_mode_direct_btn.pressed.connect(func():
+		play_mode = "direct"
+		_refresh_mode_buttons()
+	)
+	mode_row.add_child(_mode_direct_btn)
+
+	_mode_shared_btn = Button.new()
+	_mode_shared_btn.text = "Shared Screen"
+	_mode_shared_btn.custom_minimum_size.y = 44
+	_mode_shared_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_mode_shared_btn.pressed.connect(func():
+		play_mode = "shared_screen"
+		_refresh_mode_buttons()
+	)
+	mode_row.add_child(_mode_shared_btn)
+	_refresh_mode_buttons()
+
 	_controller_check = CheckButton.new()
 	_controller_check.text = "Join as Phone Controller (gamepad only)"
-	_controller_check.custom_minimum_size.y = 44
-	body.add_child(_controller_check)
+	_controller_check.custom_minimum_size.y = 40
+	_directory_box.add_child(_controller_check)
 
-	var btn_row := HBoxContainer.new()
-	btn_row.add_theme_constant_override("separation", 8)
-	body.add_child(btn_row)
 	_create_btn = Button.new()
 	_create_btn.text = "Create Room"
 	_create_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -159,23 +382,17 @@ func _build_lobby_sheet() -> void:
 			mp = 4
 		lobby_action.emit("create", {
 			"name": _room_name_edit.text.strip_edges(),
+			"playerName": _player_name_edit.text.strip_edges(),
 			"maxPlayers": mp,
 			"mode": play_mode,
 		})
 	)
-	btn_row.add_child(_create_btn)
+	_directory_box.add_child(_create_btn)
 
-	_refresh_btn = Button.new()
-	_refresh_btn.text = "Refresh"
-	_refresh_btn.custom_minimum_size = Vector2(96, 44)
-	_style_btn(_refresh_btn, false)
-	_refresh_btn.pressed.connect(func(): lobby_action.emit("refresh", {}))
-	btn_row.add_child(_refresh_btn)
-
-	# Direct Room ID join row (useful for ?room=XXXX or verbal codes)
+	# Compact Join by Room ID row
 	var direct_row := HBoxContainer.new()
 	direct_row.add_theme_constant_override("separation", 8)
-	body.add_child(direct_row)
+	_directory_box.add_child(direct_row)
 	_direct_join_edit = LineEdit.new()
 	_direct_join_edit.placeholder_text = "Room ID (8 hex chars)"
 	_direct_join_edit.max_length = 8
@@ -184,27 +401,40 @@ func _build_lobby_sheet() -> void:
 	direct_row.add_child(_direct_join_edit)
 	_direct_join_btn = Button.new()
 	_direct_join_btn.text = "Join ID"
-	_direct_join_btn.custom_minimum_size = Vector2(96, 44)
+	_direct_join_btn.custom_minimum_size = Vector2(92, 44)
 	_style_btn(_direct_join_btn, false)
 	_direct_join_btn.pressed.connect(func():
 		var rid := _direct_join_edit.text.strip_edges().to_upper()
 		if rid.length() == 8:
 			lobby_action.emit("join", {
 				"id": rid,
+				"playerName": _player_name_edit.text.strip_edges(),
 				"controllerOnly": _controller_check.button_pressed,
 			})
 	)
 	direct_row.add_child(_direct_join_btn)
 
-	# Active room QR + Seats card
-	_sheet_qr_box = VBoxContainer.new()
-	_sheet_qr_box.add_theme_constant_override("separation", 6)
-	_sheet_qr_box.hide()
-	body.add_child(_sheet_qr_box)
+
+func _build_room_view(parent: VBoxContainer) -> void:
+	_room_box = VBoxContainer.new()
+	_room_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_room_box.add_theme_constant_override("separation", 8)
+	parent.add_child(_room_box)
+
+	_room_status_label = Label.new()
+	_room_status_label.text = "Connecting…"
+	_room_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_room_status_label.add_theme_font_size_override("font_size", 12)
+	_room_status_label.add_theme_color_override("font_color", TEXT_MUTED)
+	_room_box.add_child(_room_status_label)
+
+	_sheet_seats_row = HBoxContainer.new()
+	_sheet_seats_row.add_theme_constant_override("separation", 6)
+	_room_box.add_child(_sheet_seats_row)
 
 	var qr_card := PanelContainer.new()
 	qr_card.add_theme_stylebox_override("panel", _panel_style(SURFACE, GOLD_DIM, 1, 10))
-	_sheet_qr_box.add_child(qr_card)
+	_room_box.add_child(qr_card)
 
 	var qr_hbox := HBoxContainer.new()
 	qr_hbox.add_theme_constant_override("separation", 12)
@@ -231,7 +461,7 @@ func _build_lobby_sheet() -> void:
 	qr_meta.add_child(_sheet_url_label)
 
 	var key_note := Label.new()
-	key_note.text = "Players must enter the shared playtest key (never embedded in QR/URL)."
+	key_note.text = "Players enter the shared playtest key (never embedded in QR/URL)."
 	key_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	key_note.add_theme_font_size_override("font_size", 10)
 	key_note.add_theme_color_override("font_color", TEXT_MUTED)
@@ -246,43 +476,6 @@ func _build_lobby_sheet() -> void:
 		lobby_action.emit("copy_join_url", {"url": build_join_url(rid)})
 	)
 	qr_meta.add_child(copy_btn)
-
-	_sheet_seats_row = HBoxContainer.new()
-	_sheet_seats_row.add_theme_constant_override("separation", 6)
-	_sheet_qr_box.add_child(_sheet_seats_row)
-
-	# Room directory list
-	var rooms_header := Label.new()
-	rooms_header.text = "OPEN ROOMS"
-	rooms_header.add_theme_font_size_override("font_size", 11)
-	rooms_header.add_theme_color_override("font_color", GOLD)
-	body.add_child(rooms_header)
-
-	_rooms_list = VBoxContainer.new()
-	_rooms_list.add_theme_constant_override("separation", 6)
-	body.add_child(_rooms_list)
-
-	# Footer actions
-	var footer := HBoxContainer.new()
-	footer.add_theme_constant_override("separation", 8)
-	frame.add_child(footer)
-
-	_retry_btn = Button.new()
-	_retry_btn.text = "Retry TLS 443"
-	_retry_btn.custom_minimum_size.y = 44
-	_retry_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_style_btn(_retry_btn, true)
-	_retry_btn.hide()
-	_retry_btn.pressed.connect(func(): lobby_action.emit("retry_tls", {}))
-	footer.add_child(_retry_btn)
-
-	_leave_btn = Button.new()
-	_leave_btn.text = "Leave Room"
-	_leave_btn.custom_minimum_size.y = 44
-	_leave_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_style_btn(_leave_btn, false)
-	_leave_btn.pressed.connect(func(): lobby_action.emit("leave", {}))
-	footer.add_child(_leave_btn)
 
 
 func _build_host_banner() -> void:
@@ -343,6 +536,66 @@ func _build_host_banner() -> void:
 	_banner_body.add_child(_banner_seats_row)
 
 
+func _refresh_mode_buttons() -> void:
+	if _mode_direct_btn != null:
+		_style_btn(_mode_direct_btn, play_mode != "shared_screen")
+	if _mode_shared_btn != null:
+		_style_btn(_mode_shared_btn, play_mode == "shared_screen")
+
+
+func _submit_key() -> void:
+	if _verifying:
+		return
+	var key := _key_edit.text.strip_edges()
+	set_key_error("")
+	lobby_action.emit("verify_key", {"key": key})
+
+
+func _apply_view_mode() -> void:
+	if _key_gate_box == null:
+		return
+	_key_gate_box.visible = (_view_mode == "key_gate")
+	_directory_box.visible = (_view_mode == "directory")
+	_room_box.visible = (_view_mode == "room")
+	_room_footer.visible = (_view_mode == "room")
+	_change_key_btn.visible = (_view_mode == "directory")
+	match _view_mode:
+		"key_gate":
+			_title_label.text = "Private Playtest Access"
+			_close_btn.text = "Close"
+			_update_prefill_label()
+		"directory":
+			_title_label.text = "Private Rooms"
+			_close_btn.text = "Close"
+		"room":
+			var rid := str(_last_state.get("room_id", ""))
+			_title_label.text = ("Room %s" % rid) if not rid.is_empty() else "Connecting…"
+			_close_btn.text = "Close"
+
+
+func _update_prefill_label() -> void:
+	if _key_prefill_label == null:
+		return
+	if _prefill_room.is_empty():
+		_key_prefill_label.hide()
+	else:
+		var suffix := " · Phone Controller" if _prefill_controller else ""
+		_key_prefill_label.text = "Ready to join room %s%s after key check." % [_prefill_room, suffix]
+		_key_prefill_label.show()
+
+
+func bind_browser_entries(binder: Callable) -> void:
+	_browser_binder = binder
+	if not binder.is_valid():
+		return
+	if _key_edit != null:
+		binder.call(_key_edit, "Private playtest key", 128, true, func(_v: String): _submit_key())
+	if _player_name_edit != null:
+		binder.call(_player_name_edit, "Your player name", 24, false, Callable())
+	if _room_name_edit != null:
+		binder.call(_room_name_edit, "Room name", 32, false, Callable())
+
+
 static func build_join_url(room_id: String, base_url: String = "") -> String:
 	var base := base_url if not base_url.is_empty() else DEFAULT_JOIN_BASE
 	if OS.has_feature("web") and base_url.is_empty():
@@ -359,14 +612,55 @@ static func build_join_url(room_id: String, base_url: String = "") -> String:
 func set_mode(new_mode: String, new_role: String) -> void:
 	play_mode = "shared_screen" if new_mode == "shared_screen" else "direct"
 	shared_role = "controller" if new_role == "controller" else "host"
+	_refresh_mode_buttons()
 	if _controller_check != null:
 		_controller_check.button_pressed = (play_mode == "shared_screen" and shared_role == "controller")
 
 
+func set_player_name(val: String) -> void:
+	if _player_name_edit != null and _player_name_edit.text != val:
+		_player_name_edit.text = val.left(24)
+
+
+func set_key_verified(verified: bool) -> void:
+	_key_verified = verified
+	if verified and _key_edit != null:
+		# Do not leave the key sitting inside a hidden UI node after verification.
+		_key_edit.text = ""
+	if not str(_last_state.get("room_id", "")).is_empty():
+		_view_mode = "room"
+	else:
+		_view_mode = "directory" if verified else "key_gate"
+	_apply_view_mode()
+
+
+func set_key_error(msg: String) -> void:
+	if _key_error_label == null:
+		return
+	_key_error_label.text = msg
+	_key_error_label.visible = not msg.is_empty()
+
+
+func set_verifying(is_verifying: bool) -> void:
+	_verifying = is_verifying
+	if _continue_btn != null:
+		_continue_btn.disabled = is_verifying
+		_continue_btn.text = "Checking…" if is_verifying else "Continue"
+
+
 func open_panel() -> void:
 	apply_responsive_layout(size)
+	if not str(_last_state.get("room_id", "")).is_empty():
+		_view_mode = "room"
+	elif _key_verified:
+		_view_mode = "directory"
+	else:
+		_view_mode = "key_gate"
+	_apply_view_mode()
 	_backdrop.show()
 	_sheet.show()
+	if _view_mode == "key_gate" and _key_edit != null:
+		_key_edit.grab_focus()
 
 
 func close_panel() -> void:
@@ -376,9 +670,46 @@ func close_panel() -> void:
 		closed.emit()
 
 
-func set_prefill_room(room_id: String) -> void:
+func set_prefill_room(room_id: String, as_controller: bool = false) -> void:
+	_prefill_room = room_id.strip_edges().to_upper().left(8)
+	_prefill_controller = as_controller if not _prefill_room.is_empty() else false
 	if _direct_join_edit != null:
-		_direct_join_edit.text = room_id.strip_edges().to_upper().left(8)
+		_direct_join_edit.text = _prefill_room
+	if _controller_check != null and not _prefill_room.is_empty():
+		_controller_check.button_pressed = _prefill_controller
+	_update_prefill_label()
+
+
+func get_prefill_room() -> String:
+	return _prefill_room
+
+
+func is_prefill_controller() -> bool:
+	return _prefill_controller
+
+
+func get_view_mode() -> String:
+	return _view_mode
+
+
+func get_key_edit() -> LineEdit:
+	return _key_edit
+
+
+func get_player_name_edit() -> LineEdit:
+	return _player_name_edit
+
+
+func get_room_name_edit() -> LineEdit:
+	return _room_name_edit
+
+
+func get_direct_join_edit() -> LineEdit:
+	return _direct_join_edit
+
+
+func get_rooms_list() -> VBoxContainer:
+	return _rooms_list
 
 
 func show_host_banner(should_show: bool) -> void:
@@ -409,22 +740,54 @@ func is_host_banner_visible() -> bool:
 func update_lobby(state: Dictionary) -> void:
 	_last_state = state.duplicate(true)
 	var room_id := str(state.get("room_id", ""))
+	var in_room := not room_id.is_empty()
+	if state.has("key_verified"):
+		var new_verified := bool(state["key_verified"])
+		if new_verified and not _key_verified and _key_edit != null:
+			_key_edit.text = ""
+		_key_verified = new_verified
+
+	if in_room:
+		_view_mode = "room"
+	elif state.has("key_verified"):
+		_view_mode = "directory" if _key_verified else "key_gate"
+	_apply_view_mode()
+
 	var status_text := str(state.get("status", ""))
 	var err_text := str(state.get("error", ""))
-	if not err_text.is_empty():
-		_status_label.text = err_text
-		_status_label.add_theme_color_override("font_color", Color("f08a6c"))
-	elif not status_text.is_empty():
-		_status_label.text = status_text
-		_status_label.add_theme_color_override("font_color", TEXT_MUTED)
 
-	var in_room := not room_id.is_empty()
-	_leave_btn.visible = in_room
-	_retry_btn.visible = in_room and bool(state.get("retry_supported", false)) and bool(state.get("setup_failed", false))
-	_sheet_qr_box.visible = in_room
+	if _view_mode == "key_gate":
+		if not err_text.is_empty():
+			set_key_error(err_text)
+	elif _view_mode == "directory":
+		if not err_text.is_empty():
+			_status_label.text = err_text
+			_status_label.add_theme_color_override("font_color", CORAL)
+			# Clear stale Join buttons when listing fails.
+			_listed_sig = ""
+			_clear_rooms()
+		elif not status_text.is_empty():
+			_status_label.text = status_text
+			_status_label.add_theme_color_override("font_color", TEXT_MUTED)
+		var rooms: Array = state.get("rooms", [])
+		var sig := JSON.stringify(rooms)
+		if err_text.is_empty() and sig != _listed_sig:
+			_listed_sig = sig
+			_rebuild_rooms(rooms)
+	else:
+		if not err_text.is_empty():
+			_room_status_label.text = err_text
+			_room_status_label.add_theme_color_override("font_color", CORAL)
+		elif not status_text.is_empty():
+			_room_status_label.text = status_text
+			_room_status_label.add_theme_color_override("font_color", TEXT_MUTED)
+		var can_retry := bool(state.get("retry_supported", false)) and bool(state.get("setup_failed", false))
+		_retry_btn.visible = can_retry
+		if can_retry:
+			_retry_btn.disabled = false
 
-	var seats: Array = state.get("seats", [])
 	if in_room:
+		var seats: Array = state.get("seats", [])
 		var join_url := build_join_url(room_id)
 		_sheet_room_label.text = "Room %s" % room_id
 		_sheet_url_label.text = join_url
@@ -435,11 +798,11 @@ func update_lobby(state: Dictionary) -> void:
 		_rebuild_seats(_sheet_seats_row, seats)
 		_rebuild_seats(_banner_seats_row, seats)
 
-	var rooms: Array = state.get("rooms", [])
-	var sig := JSON.stringify(rooms)
-	if sig != _listed_sig:
-		_listed_sig = sig
-		_rebuild_rooms(rooms)
+
+func _clear_rooms() -> void:
+	for child in _rooms_list.get_children():
+		_rooms_list.remove_child(child)
+		child.queue_free()
 
 
 func _rebuild_seats(container: HBoxContainer, seats: Array) -> void:
@@ -473,9 +836,7 @@ func _rebuild_seats(container: HBoxContainer, seats: Array) -> void:
 
 
 func _rebuild_rooms(rooms: Array) -> void:
-	for child in _rooms_list.get_children():
-		_rooms_list.remove_child(child)
-		child.queue_free()
+	_clear_rooms()
 	if rooms.is_empty():
 		var empty := Label.new()
 		empty.text = "No open rooms right now."
@@ -496,10 +857,12 @@ func _rebuild_rooms(rooms: Array) -> void:
 		btn.text = "Join %s · %d/%d · %s · %s" % [rid, count, mp, tag, rname]
 		btn.custom_minimum_size.y = 44
 		btn.clip_text = true
+		btn.tooltip_text = btn.text
 		_style_btn(btn, false)
 		btn.pressed.connect(func():
 			lobby_action.emit("join", {
 				"id": rid,
+				"playerName": _player_name_edit.text.strip_edges(),
 				"controllerOnly": _controller_check.button_pressed,
 			})
 		)

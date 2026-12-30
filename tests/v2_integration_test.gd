@@ -115,6 +115,28 @@ func run() -> void:
 	check(main.chat.submit("<b>hi team</b>"), "Solo chat submit failed")
 	check(main.chat.history.size() == 1 and main.chat.history[0].text == "<b>hi team</b>", "Chat literal text lost")
 
+	# 6. ?room=AABBCCDD&controller=1 lands on Step 1 Key Gate and guards unverified join
+	main.game_ui.set_prefill_room("aabbccdd", true)
+	main.game_ui.show_screen("lobby")
+	main._on_lobby_action("open", {})
+	await process_frame
+	check(main.game_ui.get_lobby_panel().get_view_mode() == "key_gate", "Prefill room opens Step 1 key_gate when unverified")
+	check(main.game_ui.get_prefill_room() == "AABBCCDD" and main.game_ui.is_prefill_controller(), "Prefill room & controller flag retained")
+	main._on_lobby_action("join", {"id": "AABBCCDD", "controllerOnly": true})
+	check(main.network_session.room_id.is_empty() and main.game_ui.get_lobby_panel().get_view_mode() == "key_gate", "Unverified join blocked by Step 1 key_gate")
+	var lstate: Dictionary = main.network_session.get_lobby_state()
+	check(lstate.has("key_verified") and lstate.has("transport_established") and lstate.has("directory_generation") and lstate.has("route_mode"), "NetworkSession lobby state exposes hardened fields")
+	main.game_ui.get_settings_panel().set_playtest_key("ember-temp-mem-key")
+	main._on_lobby_action("change_key", {})
+	check(main.game_ui.get_settings_panel().get_playtest_key().is_empty() and not main.network_session.key_verified, "change_key clears memory key and verified flag")
+
+	# 7. _map_enemy_for_view forwards fsm, hurt_ticks and selects Hurt clip when hit
+	var mapped_hurt: Dictionary = main._map_enemy_for_view({"fsm": 3, "hurt_ticks": 6, "poise_max": 50})
+	check(int(mapped_hurt.get("fsm", -1)) == 3 and int(mapped_hurt.get("hurt_ticks", 0)) == 6, "_map_enemy_for_view forwards fsm and hurt_ticks")
+	check(int(mapped_hurt.get("state", -1)) == 5, "_map_enemy_for_view switches state to Hurt when hurt_ticks > 0")
+	var mapped_dead: Dictionary = main._map_enemy_for_view({"fsm": 7, "hurt_ticks": 4, "poise_max": 50})
+	check(int(mapped_dead.get("state", -1)) == 6, "_map_enemy_for_view keeps Dead clip over Hurt when fsm == 7")
+
 	main.free()
 	print("V2 INTEGRATION TEST ", "FAIL" if failed else "PASS")
 	quit(1 if failed else 0)

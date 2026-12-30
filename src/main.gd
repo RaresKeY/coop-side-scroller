@@ -67,6 +67,7 @@ var _low_flash := false
 var _shake_enabled := true
 var _world_preview_age := 0.0
 var _hud_tick := 0
+var _browser_entry_callbacks: Dictionary = {}
 
 
 class EdgeWarningsOverlay extends Control:
@@ -159,6 +160,7 @@ func _ready() -> void:
 	game_ui.ping_requested.connect(func(): _pending_ping = true)
 	ui_layer.add_child(game_ui)
 	game_ui.set_weapons(_weapons_list)
+	game_ui.bind_browser_entries(bind_browser_entry)
 
 	chat = PlayerChatScript.new()
 	chat.name = "PlayerChat"
@@ -181,6 +183,44 @@ func _ready() -> void:
 
 	# Keep solo/title preview richly lit with live CraftPix backdrop & hero.
 	_update_visual_scene(0.0)
+	if not game_ui.get_prefill_room().is_empty():
+		_on_lobby_action("open", {})
+
+
+func bind_browser_entry(edit: LineEdit, title: String, limit: int = 128, secret: bool = false, on_commit: Callable = Callable()) -> void:
+	if not OS.has_feature("web") or edit == null:
+		return
+	var open_dialog := func():
+		var cb_iface = JavaScriptBridge.get_interface("EmberClipboard")
+		if cb_iface == null:
+			return
+		var key_id := edit.get_instance_id()
+		var js_cb = JavaScriptBridge.create_callback(func(args):
+			_browser_entry_callbacks.erase(key_id)
+			if args.size() == 0:
+				return
+			var val := str(args[0]).strip_edges()
+			if val.is_empty():
+				return
+			edit.text = val.left(limit)
+			edit.text_changed.emit(edit.text)
+			if on_commit.is_valid():
+				on_commit.call(edit.text)
+		)
+		_browser_entry_callbacks[key_id] = js_cb
+		cb_iface.paste(title, js_cb, edit.text, limit, secret)
+	edit.gui_input.connect(func(event: InputEvent):
+		var trigger := false
+		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			trigger = true
+		elif event is InputEventScreenTouch and event.pressed:
+			trigger = true
+		elif event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]:
+			trigger = true
+		if trigger:
+			edit.accept_event()
+			open_dialog.call()
+	)
 
 
 func _init_core(role: int, slot: int, stage_idx: int) -> void:
@@ -268,9 +308,12 @@ func _map_stage_for_renderer(info: Dictionary) -> Dictionary:
 
 func _map_enemy_for_view(e: Dictionary) -> Dictionary:
 	var fsm := clampi(int(e.get("fsm", 0)), 0, FSM_TO_CLIP.size() - 1)
+	var hurt_ticks := int(e.get("hurt_ticks", 0))
 	var out := e.duplicate()
+	out["fsm"] = fsm
+	out["hurt_ticks"] = hurt_ticks
 	out["max_poise"] = e.get("poise_max", 0)
-	out["state"] = FSM_TO_CLIP[fsm]
+	out["state"] = 5 if (hurt_ticks > 0 and fsm != 7) else FSM_TO_CLIP[fsm]
 	out["staggered"] = (fsm == 5 or int(e.get("stagger_ticks", 0)) > 0)
 	return out
 
@@ -327,22 +370,74 @@ func _on_settings_changed(s: Dictionary) -> void:
 func _on_play_mode_changed(_play_mode: String, _shared_role: String) -> void:
 	_sync_world_visibility()
 	if _play_mode == "shared_screen" and _shared_role == "host":
-		var key_str := str(game_ui.get_settings_panel().get_playtest_key())
-		if network_session.room_id.is_empty() and network_session.validate_key(key_str):
-			network_session.set_playtest_key(key_str)
+		if network_session.room_id.is_empty() and network_session.key_verified:
 			mode = "host"
 			_init_core(1, 1, _stage_index)
 			network_session.create_room("%s Party" % player_name.left(18), 4, "shared_screen")
 
 
 func _on_lobby_action(action: String, payload: Dictionary) -> void:
-	var key_str := str(game_ui.get_settings_panel().get_playtest_key())
-	if not key_str.is_empty():
-		network_session.set_playtest_key(key_str)
 	match action:
+		"open":
+			if network_session.key_verified:
+				network_session.open_lobby()
+			else:
+				game_ui.get_lobby_panel().set_key_error("")
+			game_ui.update_lobby(network_session.get_lobby_state())
+		"verify_key":
+			var candidate := str(payload.get("key", "")).strip_edges()
+			if not NetworkSessionScript.validate_key(candidate):
+				game_ui.get_lobby_panel().set_key_error("Enter a valid playtest key (8–128 ASCII characters).")
+				return
+			game_ui.get_lobby_panel().set_verifying(true)
+			var res: Dictionary = await network_session.verify_and_open_lobby(candidate)
+			game_ui.get_lobby_panel().set_verifying(false)
+			if not bool(res.get("ok", false)):
+				if not bool(res.get("stale", false)):
+					game_ui.get_lobby_panel().set_key_error(str(res.get("error", "Playtest key invalid or expired.")))
+				return
+			# Strictly memory-only sync to SettingsPanel (never saved to disk).
+			game_ui.get_settings_panel().set_playtest_key(candidate)
+			game_ui.get_lobby_panel().set_key_error("")
+			var prefill := game_ui.get_prefill_room()
+			if not prefill.is_empty():
+				var as_ctrl := game_ui.is_prefill_controller()
+				game_ui.clear_prefill_room()
+				if as_ctrl:
+					game_ui.get_settings_panel().set_play_mode("shared_screen", "controller")
+				network_session.join_room(prefill, as_ctrl)
+			else:
+				game_ui.update_lobby(network_session.get_lobby_state())
+		"change_key":
+			if not network_session.room_id.is_empty():
+				network_session.close()
+				mode = "solo"
+				chat.clear_session()
+				_init_core(1, 1, _stage_index)
+			network_session.clear_verified_key()
+			game_ui.get_settings_panel().set_playtest_key("")
+			game_ui.update_lobby(network_session.get_lobby_state())
+		"player_name":
+			var cleaned := PlayerChatScript.clean_text(str(payload.get("name", "")), 24)
+			if not cleaned.is_empty():
+				player_name = cleaned
+				game_ui.get_settings_panel().player_name = cleaned
+				game_ui.get_settings_panel().save_settings()
 		"refresh":
-			network_session.open_lobby()
+			if network_session.key_verified:
+				network_session.active = true
+				network_session.refresh_rooms()
+			else:
+				game_ui.update_lobby(network_session.get_lobby_state())
 		"create":
+			if not network_session.key_verified:
+				game_ui.get_lobby_panel().set_key_error("Verify your playtest key first.")
+				game_ui.update_lobby(network_session.get_lobby_state())
+				return
+			if payload.has("playerName"):
+				var cleaned := PlayerChatScript.clean_text(str(payload.get("playerName", "")), 24)
+				if not cleaned.is_empty():
+					player_name = cleaned
 			mode = "host"
 			_init_core(1, 1, _stage_index)
 			var mp := clampi(int(payload.get("maxPlayers", 4)), 2, 4)
@@ -350,14 +445,34 @@ func _on_lobby_action(action: String, payload: Dictionary) -> void:
 			network_session.create_room(str(payload.get("name", "Ember Party")), mp, rmode)
 		"join":
 			var as_ctrl := bool(payload.get("controllerOnly", false))
+			var rid := str(payload.get("id", "")).strip_edges().to_upper()
+			if not network_session.key_verified:
+				if rid.length() == 8:
+					game_ui.set_prefill_room(rid, as_ctrl)
+				game_ui.show_screen("lobby")
+				game_ui.update_lobby(network_session.get_lobby_state())
+				return
+			if payload.has("playerName"):
+				var cleaned := PlayerChatScript.clean_text(str(payload.get("playerName", "")), 24)
+				if not cleaned.is_empty():
+					player_name = cleaned
 			if as_ctrl:
 				game_ui.get_settings_panel().set_play_mode("shared_screen", "controller")
-			network_session.join_room(str(payload.get("id", "")), as_ctrl)
+			network_session.join_room(rid, as_ctrl)
+		"play_now":
+			if network_session.role == "client":
+				game_ui.show_screen("controller" if game_ui.is_world_render_suppressed() else "playing")
+			else:
+				game_ui.show_screen("playing")
 		"leave":
 			network_session.close()
 			mode = "solo"
 			chat.clear_session()
 			_init_core(1, 1, _stage_index)
+			if network_session.key_verified:
+				network_session.open_lobby()
+			else:
+				game_ui.update_lobby(network_session.get_lobby_state())
 		"retry_tls":
 			network_session.request_tls_retry()
 		"copy_join_url":
@@ -379,25 +494,20 @@ func _on_lobby_state_changed(state: Dictionary) -> void:
 		mode = "client"
 		local_slot = int(state.get("local_slot", 2))
 		_init_core(2, local_slot, _stage_index)
-		if bool(state.get("controller_only", false)):
-			game_ui.show_screen("controller")
-		else:
-			game_ui.show_screen("playing")
 	elif net_role == "host" and mode != "host":
 		mode = "host"
 		local_slot = 1
-		if game_ui.get_current_screen() == "lobby" and bool(state.get("connected_slots", []).size() > 1):
-			game_ui.show_screen("playing")
 
 
 func _on_peer_connected(slot: int, _controller_only: bool) -> void:
 	if mode == "host" and core != null and core.valid and slot >= 2 and slot <= 4:
 		core.set_player_active(slot, true, (slot - 1) % 4)
 		chat.connected(slot, slot)
-		if game_ui.get_current_screen() == "lobby":
+		if game_ui.get_current_screen() == "lobby" and (network_session == null or network_session.transport_established):
 			game_ui.show_screen("playing")
 	elif mode == "client":
-		game_ui.show_screen("controller" if game_ui.is_world_render_suppressed() else "playing")
+		if network_session == null or network_session.transport_established:
+			game_ui.show_screen("controller" if game_ui.is_world_render_suppressed() else "playing")
 
 
 func _on_peer_disconnected(slot: int) -> void:
@@ -574,7 +684,10 @@ func _sync_entity_views(delta: float) -> void:
 			actors_layer.add_child(cv)
 			sprites[slot] = cv
 		var p_view: Dictionary = p.duplicate()
-		p_view["attack"] = float(p.get("attack_ticks", 0)) / 60.0
+		var atk_ticks := int(p.get("attack_ticks", 0))
+		p_view["attack_ticks"] = atk_ticks
+		p_view["cast_ticks"] = int(p.get("cast_ticks", 0))
+		p_view["attack"] = float(atk_ticks) / 60.0
 		sprites[slot].present(p_view, slot == local_slot, {
 			"dt": delta,
 			"low_flash": _low_flash,

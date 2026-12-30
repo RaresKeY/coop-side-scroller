@@ -22,6 +22,12 @@ const MIN_KEY_LENGTH := 8
 const MAX_KEY_LENGTH := 128
 const POLL_LIST_MS := 5000
 const POLL_SYNC_MS := 2000
+const ICE_SETTLE_MS := 2500
+const GATHER_TIMEOUT_MS := 30000
+const CONNECT_TIMEOUT_MS := 60000
+const DISCONNECT_GRACE_MS := 10000
+const MAX_ICE_CANDIDATES := 64
+const RETRY_SOURCES := ["rtc_terminal", "connect_timeout", "gather_timeout", "no_candidates", "disconnect_timeout", "multiplayer_connect_failed"]
 
 const KNOWN_CODES := [
 	"access_denied", "origin_denied", "rate_limited", "limiter_unavailable",
@@ -38,11 +44,14 @@ var max_players := 4
 var controller_only := false
 var route_mode := 0 # 0=Direct+Relay, 1=Relay only, 2=Direct only, 3=TLS 443
 var playtest_key := "" # memory only
+var key_verified := false
 var diagnostics
 
 var active := false
 var busy := false
+var listing_busy := false
 var generation := 0
+var directory_generation := 0
 var room_id := ""
 var seat := ""
 var role := "" # "" | "host" | "client"
@@ -51,10 +60,13 @@ var epoch := 0
 var retry_supported := false
 var retry_requested := false
 var setup_failed := false
+var transport_established := false
 var failures := 0
 var next_poll_ms := 0
 var last_status := ""
 var last_error := ""
+var _last_error_status := 0
+var _last_error_code := ""
 var rooms: Array = []
 
 # Seat table (indices 0..3 -> slots 1..4)
@@ -70,6 +82,7 @@ var guest_signal_finished := false
 var guest_accepted := false
 var guest_published := false
 var guest_connected := false
+var _guest_state: Dictionary = {}
 var multiplayer_peer: WebRTCMultiplayerPeer
 var _ice_servers: Array = []
 var _ice_expires_at := 0.0
@@ -78,6 +91,7 @@ var _next_sync_slot := 2
 
 func _init() -> void:
 	_reset_seats()
+	_reset_guest_state()
 
 
 func _reset_seats() -> void:
@@ -90,6 +104,19 @@ func _reset_seats() -> void:
 			"controller_only": false,
 			"hero_class": i,
 		})
+
+
+func _reset_guest_state() -> void:
+	_guest_state = {
+		"pending_sdp": "",
+		"ice": [],
+		"signal_finished": false,
+		"gather_started_ms": 0,
+		"first_usable_ms": 0,
+		"remote_set_ms": 0,
+		"disconnected_since_ms": 0,
+		"ever_connected": false,
+	}
 
 
 static func validate_key(key: String) -> bool:
@@ -109,9 +136,89 @@ static func safe_code(code) -> String:
 	return "unknown_error"
 
 
+static func service_error(status: int, code) -> String:
+	var reason := safe_code(code)
+	if reason == "retry_unsupported":
+		return "Both players must reload the game before a compatibility retry (HTTP %d · %s)" % [status, reason]
+	var message := "Playtest key invalid or expired" if status in [401, 403] else (
+		"Too many requests; wait a minute" if status == 429 else (
+			"Room full, closed or expired; refresh and try again" if status in [404, 409] else "Room service unavailable"
+		)
+	)
+	return "%s (HTTP %d · %s)" % [message, status, reason]
+
+
+static func requires_relay_only(p_route_mode: int, p_epoch: int) -> bool:
+	return p_route_mode in [1, 3] or p_epoch == 1
+
+
+static func requires_tls_only(p_route_mode: int, p_epoch: int) -> bool:
+	return p_route_mode == 3 or p_epoch == 1
+
+
+static func build_rtc_config(servers: Array, p_route_mode: int, p_epoch: int) -> Dictionary:
+	var use_tls := requires_tls_only(p_route_mode, p_epoch)
+	var use_relay := requires_relay_only(p_route_mode, p_epoch)
+	var final_servers := RelayCredentials.tls_only(servers) if use_tls else servers
+	if use_tls and final_servers.is_empty():
+		return {"error": "Compatibility (TLS 443) relay credentials unavailable; no UDP fallback.", "code": "relay_provider_failed"}
+	if use_relay and final_servers.is_empty():
+		return {"error": "Relay credentials unavailable.", "code": "relay_provider_failed"}
+	return {
+		"iceServers": final_servers,
+		"iceTransportPolicy": "relay" if use_relay else "all",
+	}
+
+
+static func has_relay_candidate(ice_list: Array) -> bool:
+	for cand in ice_list:
+		if cand is Array and cand.size() == 3:
+			var s := str(cand[2])
+			if s.contains(" typ relay ") or s.ends_with(" typ relay"):
+				return true
+	return false
+
+
+static func should_finalize_gathering(entry: Dictionary, gathering_complete: bool, now_ms: int, p_route_mode: int, p_epoch: int) -> bool:
+	if bool(entry.get("signal_finished", false)):
+		return false
+	var sdp := str(entry.get("pending_sdp", ""))
+	if sdp.is_empty():
+		return false
+	var ice_list: Array = entry.get("ice", [])
+	if ice_list.is_empty():
+		return false
+	var need_relay := requires_relay_only(p_route_mode, p_epoch)
+	var usable := has_relay_candidate(ice_list) if need_relay else (ice_list.size() >= 1)
+	if gathering_complete:
+		return usable
+	if not usable:
+		return false
+	var first_usable := int(entry.get("first_usable_ms", 0))
+	if first_usable <= 0:
+		return false
+	return (now_ms - first_usable) >= ICE_SETTLE_MS
+
+
 func set_playtest_key(key: String) -> void:
 	# Strictly memory-only.
-	playtest_key = key.strip_edges().left(MAX_KEY_LENGTH)
+	var trimmed := key.strip_edges().left(MAX_KEY_LENGTH)
+	if trimmed != playtest_key:
+		key_verified = false
+	playtest_key = trimmed
+
+
+func clear_verified_key() -> void:
+	key_verified = false
+	playtest_key = ""
+	rooms = []
+	directory_generation += 1
+	listing_busy = false
+	_last_error_status = 0
+	_last_error_code = ""
+	if room_id.is_empty():
+		active = false
+	_emit_status("", "")
 
 
 func configure_mode(new_mode: String, new_max_players: int = 4, new_controller_only: bool = false, new_route_mode: int = 0) -> void:
@@ -121,10 +228,27 @@ func configure_mode(new_mode: String, new_max_players: int = 4, new_controller_o
 	route_mode = clampi(new_route_mode, 0, 3)
 
 
+func _record_diag(kind: String, values: Dictionary = {}) -> void:
+	if diagnostics == null:
+		return
+	var diag_game = diagnostics.get("game")
+	var diag_id := str(diagnostics.get("id"))
+	if diag_game != null and not diag_id.is_empty() and diagnostics.has_method("record"):
+		diagnostics.record(kind, values)
+		return
+	var evs = diagnostics.get("events")
+	if evs is Array:
+		var item := {"event": kind, "role": role, "ms": Time.get_ticks_msec()}
+		item.merge(values)
+		evs.append(item)
+		if evs.size() > 64:
+			evs.pop_front()
+
+
 func build_request_payload(action: String, params: Dictionary = {}) -> Dictionary:
 	var payload := {"version": 1, "action": action, "retryCapable": true}
-	if diagnostics != null and not str(diagnostics.id).is_empty():
-		payload["diagnostic"] = str(diagnostics.id)
+	if diagnostics != null and not str(diagnostics.get("id")).is_empty():
+		payload["diagnostic"] = str(diagnostics.get("id"))
 	match action:
 		"list":
 			pass
@@ -143,7 +267,7 @@ func build_request_payload(action: String, params: Dictionary = {}) -> Dictionar
 			payload["seat"] = seat
 			payload["epoch"] = epoch
 			payload["retryTls"] = bool(params.get("retryTls", retry_requested))
-			payload["ready"] = bool(params.get("ready", guest_connected))
+			payload["ready"] = bool(params.get("ready", transport_established))
 			if params.has("targetSlot"):
 				var ts := int(params["targetSlot"])
 				if ts >= 2 and ts <= MAX_PLAYERS:
@@ -244,45 +368,113 @@ func get_lobby_state() -> Dictionary:
 		"epoch": epoch,
 		"retry_supported": retry_supported,
 		"setup_failed": setup_failed,
+		"key_verified": key_verified,
+		"active": active,
+		"busy": busy,
+		"listing_busy": listing_busy,
+		"transport_established": transport_established,
+		"directory_generation": directory_generation,
+		"route_mode": route_mode,
 		"connected_slots": get_connected_slots(),
 		"seats": seats.duplicate(true),
 		"rooms": rooms.duplicate(true),
 		"status": last_status,
 		"error": last_error,
+		"last_error_status": _last_error_status,
+		"last_error_code": _last_error_code,
 	}
 
 
-func _emit_status(text: String, error_text: String = "") -> void:
+func _emit_status(text: String, error_text: String = "", status_code: int = 0, code: String = "") -> void:
 	last_status = text
 	last_error = error_text
+	_last_error_status = status_code
+	_last_error_code = code
 	connection_status.emit(error_text if not error_text.is_empty() else text)
 	lobby_state_changed.emit(get_lobby_state())
 
 
+func verify_and_open_lobby(key: String) -> Dictionary:
+	var trimmed := key.strip_edges()
+	if not validate_key(trimmed):
+		key_verified = false
+		var msg := "Enter a valid playtest key (8–128 ASCII characters)."
+		_emit_status("", msg, 0, "invalid_key")
+		return {"ok": false, "status": 0, "code": "invalid_key", "error": msg}
+	# Strictly memory-only; retire any stale directory read before verifying.
+	playtest_key = trimmed
+	directory_generation += 1
+	listing_busy = false
+	active = true
+	next_poll_ms = 1 << 60
+	var attempt := generation
+	var dir_attempt := directory_generation
+	listing_busy = true
+	var resp := await _post_lobby(build_request_payload("list"), attempt)
+	if attempt != generation or dir_attempt != directory_generation:
+		return {"ok": false, "stale": true}
+	listing_busy = false
+	if resp.is_empty():
+		return {"ok": false, "stale": true}
+	if resp.has("error"):
+		var status := int(resp.get("status", 0))
+		var code := safe_code(resp.get("code", "unknown_error"))
+		var err_msg := str(resp["error"])
+		rooms = []
+		if status in [401, 403]:
+			key_verified = false
+			next_poll_ms = 1 << 60
+		elif status == 429:
+			next_poll_ms = 1 << 60
+		else:
+			next_poll_ms = Time.get_ticks_msec() + POLL_LIST_MS
+		_emit_status("", err_msg, status, code)
+		return {"ok": false, "status": status, "code": code, "error": err_msg}
+	key_verified = true
+	var listed = resp.get("rooms", [])
+	rooms = listed if listed is Array else []
+	next_poll_ms = Time.get_ticks_msec() + POLL_LIST_MS
+	_emit_status("Choose an open room or create yours." if not rooms.is_empty() else "No open rooms · create one to start.")
+	return {"ok": true, "status": 200, "rooms": rooms.duplicate(true)}
+
+
 func open_lobby() -> bool:
-	if not validate_key(playtest_key):
-		_emit_status("", "Enter a valid playtest key (8–128 characters) first.")
+	if not validate_key(playtest_key) or not key_verified:
+		_emit_status("", "Enter your playtest key to view and join rooms.")
 		return false
 	active = true
 	last_error = ""
+	_last_error_status = 0
+	_last_error_code = ""
 	_emit_status("Loading private rooms…")
 	refresh_rooms()
 	return true
 
 
 func refresh_rooms() -> void:
-	if not active or busy or not room_id.is_empty():
+	if not active or busy or listing_busy or not room_id.is_empty() or not key_verified:
 		return
-	busy = true
+	listing_busy = true
+	var dir_attempt := directory_generation
 	var attempt := generation
 	var resp := await _post_lobby(build_request_payload("list"), attempt)
-	if attempt != generation:
+	if attempt != generation or dir_attempt != directory_generation:
 		return
-	busy = false
+	listing_busy = false
+	if resp.is_empty():
+		return
 	next_poll_ms = Time.get_ticks_msec() + POLL_LIST_MS
 	if resp.has("error"):
+		var status := int(resp.get("status", 0))
+		var code := safe_code(resp.get("code", "unknown_error"))
 		rooms = []
-		_emit_status("", str(resp["error"]))
+		if status in [401, 403]:
+			key_verified = false
+			next_poll_ms = 1 << 60
+		elif status == 429:
+			next_poll_ms = 1 << 60
+		var suffix := "" if status in [401, 403, 429] else " · refreshing…"
+		_emit_status("", str(resp["error"]) + suffix, status, code)
 		return
 	var listed = resp.get("rooms", [])
 	rooms = listed if listed is Array else []
@@ -290,10 +482,14 @@ func refresh_rooms() -> void:
 
 
 func create_room(room_name: String, req_max_players: int = 4, mode_override: String = "") -> void:
-	if busy or not validate_key(playtest_key):
-		if not validate_key(playtest_key):
-			_emit_status("", "Enter a valid playtest key (8–128 characters) first.")
+	if busy or not room_id.is_empty():
 		return
+	if not validate_key(playtest_key) or not key_verified:
+		_emit_status("", "Enter your playtest key first.")
+		return
+	# Retire any in-flight list refresh before starting membership.
+	directory_generation += 1
+	listing_busy = false
 	active = true
 	busy = true
 	var attempt := generation
@@ -310,33 +506,45 @@ func create_room(room_name: String, req_max_players: int = 4, mode_override: Str
 	if attempt != generation:
 		return
 	busy = false
+	if resp.is_empty():
+		return
 	if resp.has("error"):
-		_emit_status("", str(resp["error"]))
+		var status := int(resp.get("status", 0))
+		var code := safe_code(resp.get("code", "unknown_error"))
+		if status in [401, 403]:
+			key_verified = false
+		_emit_status("", str(resp["error"]), status, code)
 		return
 	room_id = str(resp.get("id", "")).to_upper()
 	role = "host"
 	local_slot = 1
 	epoch = int(resp.get("epoch", 0))
 	retry_supported = resp.get("retrySupported", false) == true
+	transport_established = false
 	failures = 0
 	setup_failed = false
 	_reset_seats()
 	seats[0]["connected"] = true
 	seats[0]["ready"] = true
 	_ensure_host_multiplayer_peer()
+	_record_diag("room", {"room": room_id, "role": role, "slot": local_slot})
 	next_poll_ms = 0
 	_emit_status("Room %s ready · waiting for players…" % room_id)
 
 
 func join_room(target_room_id: String, as_controller: bool = false) -> void:
-	if busy or not validate_key(playtest_key):
-		if not validate_key(playtest_key):
-			_emit_status("", "Enter a valid playtest key (8–128 characters) first.")
+	if busy or not room_id.is_empty():
+		return
+	if not validate_key(playtest_key) or not key_verified:
+		_emit_status("", "Enter your playtest key first.")
 		return
 	var rid := target_room_id.strip_edges().to_upper()
 	if rid.length() != 8 or not rid.is_valid_hex_number(false):
 		_emit_status("", "Invalid room ID (expected 8 hex characters).")
 		return
+	# Retire any in-flight list refresh before starting membership.
+	directory_generation += 1
+	listing_busy = false
 	active = true
 	busy = true
 	var attempt := generation
@@ -351,8 +559,17 @@ func join_room(target_room_id: String, as_controller: bool = false) -> void:
 	if attempt != generation:
 		return
 	busy = false
+	if resp.is_empty():
+		return
 	if resp.has("error"):
-		_emit_status("", str(resp["error"]))
+		var status := int(resp.get("status", 0))
+		var code := safe_code(resp.get("code", "unknown_error"))
+		if status in [401, 403]:
+			key_verified = false
+		if code == "room_expired":
+			rooms = []
+			next_poll_ms = 0
+		_emit_status("", str(resp["error"]), status, code)
 		return
 	room_id = str(resp.get("id", rid)).to_upper()
 	role = "client"
@@ -361,18 +578,21 @@ func join_room(target_room_id: String, as_controller: bool = false) -> void:
 	play_mode = str(resp.get("mode", play_mode))
 	epoch = int(resp.get("epoch", 0))
 	retry_supported = resp.get("retrySupported", false) == true
+	transport_established = false
 	failures = 0
 	setup_failed = false
 	_reset_seats()
+	_reset_guest_state()
 	seats[0]["connected"] = true
 	seats[local_slot - 1]["connected"] = true
 	seats[local_slot - 1]["controller_only"] = controller_only
+	_record_diag("room", {"room": room_id, "role": role, "slot": local_slot})
 	next_poll_ms = 0
 	_emit_status("Joined room %s as P%d · connecting…" % [room_id, local_slot])
 
 
 func request_tls_retry() -> void:
-	if room_id.is_empty() or not retry_supported or epoch != 0:
+	if room_id.is_empty() or not retry_supported or epoch != 0 or route_mode == 3:
 		return
 	retry_requested = true
 	setup_failed = false
@@ -380,14 +600,116 @@ func request_tls_retry() -> void:
 	_emit_status("Requesting Compatibility (TLS 443) retry…")
 
 
+func _sample_transport_established() -> void:
+	if guest_connected:
+		transport_established = true
+		_guest_state["ever_connected"] = true
+		return
+	if guest_rtc != null and guest_rtc.get_connection_state() == WebRTCPeerConnection.STATE_CONNECTED:
+		transport_established = true
+		_guest_state["ever_connected"] = true
+		return
+	for slot in host_peers:
+		var entry: Dictionary = host_peers[slot]
+		if bool(entry.get("connected", false)):
+			transport_established = true
+			entry["ever_connected"] = true
+			return
+		var rtc: WebRTCPeerConnection = entry.get("rtc", null)
+		if rtc != null and rtc.get_connection_state() == WebRTCPeerConnection.STATE_CONNECTED:
+			transport_established = true
+			entry["ever_connected"] = true
+			return
+
+
 func _process(_delta: float) -> void:
 	_poll_webrtc()
-	if not active or busy or Time.get_ticks_msec() < next_poll_ms:
+	_sample_transport_established()
+	_check_rtc_lifecycle(Time.get_ticks_msec())
+	if not active or busy or listing_busy or Time.get_ticks_msec() < next_poll_ms:
 		return
 	if room_id.is_empty():
 		refresh_rooms()
 	else:
 		_sync_step()
+
+
+func _check_rtc_lifecycle(now_ms: int) -> void:
+	if role == "host":
+		for slot_key in host_peers.keys():
+			var slot := int(slot_key)
+			if not host_peers.has(slot):
+				continue
+			var entry: Dictionary = host_peers[slot]
+			var rtc: WebRTCPeerConnection = entry.get("rtc", null)
+			if rtc == null:
+				continue
+			var gstate := rtc.get_gathering_state()
+			var complete := (gstate == WebRTCPeerConnection.GATHERING_STATE_COMPLETE)
+			if not bool(entry.get("signal_finished", false)):
+				if should_finalize_gathering(entry, complete, now_ms, route_mode, epoch):
+					_finalize_host_offer(slot)
+				elif int(entry.get("gather_started_ms", 0)) > 0 and (now_ms - int(entry["gather_started_ms"])) >= GATHER_TIMEOUT_MS:
+					var src := "no_candidates" if (entry.get("ice", []) as Array).is_empty() else "gather_timeout"
+					_handle_peer_failure(src, "Connection setup timed out gathering network candidates.", slot)
+					continue
+			var cstate := rtc.get_connection_state()
+			if cstate == WebRTCPeerConnection.STATE_CONNECTED:
+				entry["disconnected_since_ms"] = 0
+				entry["ever_connected"] = true
+			elif cstate == WebRTCPeerConnection.STATE_DISCONNECTED and bool(entry.get("ever_connected", false)):
+				if int(entry.get("disconnected_since_ms", 0)) <= 0:
+					entry["disconnected_since_ms"] = now_ms
+				elif (now_ms - int(entry["disconnected_since_ms"])) >= DISCONNECT_GRACE_MS:
+					_handle_peer_failure("disconnect_timeout", "Player P%d disconnected (grace timeout)." % slot, slot)
+					continue
+			elif cstate == WebRTCPeerConnection.STATE_FAILED or cstate == WebRTCPeerConnection.STATE_CLOSED:
+				_handle_peer_failure("rtc_terminal", "Connection to player P%d failed." % slot, slot)
+				continue
+			elif int(entry.get("remote_set_ms", 0)) > 0 and not bool(entry.get("ever_connected", false)) and (now_ms - int(entry["remote_set_ms"])) >= CONNECT_TIMEOUT_MS:
+				_handle_peer_failure("connect_timeout", "Connection to player P%d timed out." % slot, slot)
+	elif role == "client" and guest_rtc != null:
+		var gstate := guest_rtc.get_gathering_state()
+		var complete := (gstate == WebRTCPeerConnection.GATHERING_STATE_COMPLETE)
+		if not guest_signal_finished:
+			if should_finalize_gathering(_guest_state, complete, now_ms, route_mode, epoch):
+				_finalize_guest_answer()
+			elif int(_guest_state.get("gather_started_ms", 0)) > 0 and (now_ms - int(_guest_state["gather_started_ms"])) >= GATHER_TIMEOUT_MS:
+				var src := "no_candidates" if (_guest_state.get("ice", []) as Array).is_empty() else "gather_timeout"
+				_handle_peer_failure(src, "Connection setup timed out gathering network candidates.", 1)
+				return
+		var cstate := guest_rtc.get_connection_state()
+		if cstate == WebRTCPeerConnection.STATE_CONNECTED:
+			_guest_state["disconnected_since_ms"] = 0
+			_guest_state["ever_connected"] = true
+		elif cstate == WebRTCPeerConnection.STATE_DISCONNECTED and bool(_guest_state.get("ever_connected", false)):
+			if int(_guest_state.get("disconnected_since_ms", 0)) <= 0:
+				_guest_state["disconnected_since_ms"] = now_ms
+			elif (now_ms - int(_guest_state["disconnected_since_ms"])) >= DISCONNECT_GRACE_MS:
+				_handle_peer_failure("disconnect_timeout", "Disconnected from host (grace timeout).", 1)
+		elif cstate == WebRTCPeerConnection.STATE_FAILED or cstate == WebRTCPeerConnection.STATE_CLOSED:
+			_handle_peer_failure("rtc_terminal", "Connection to host failed.", 1)
+		elif int(_guest_state.get("remote_set_ms", 0)) > 0 and not bool(_guest_state.get("ever_connected", false)) and (now_ms - int(_guest_state["remote_set_ms"])) >= CONNECT_TIMEOUT_MS:
+			_handle_peer_failure("connect_timeout", "Connection to host timed out.", 1)
+
+
+func _handle_peer_failure(source: String, message: String, slot: int) -> void:
+	_sample_transport_established()
+	_record_diag("failure", {"source": source, "slot": slot, "established": transport_established})
+	if role == "host" and slot >= 2 and transport_established and source in ["rtc_terminal", "disconnect_timeout"]:
+		# Keep other established peers alive; only drop the failed slot.
+		_teardown_host_peer(slot)
+		seats[slot - 1]["connected"] = false
+		seats[slot - 1]["ready"] = false
+		peer_disconnected.emit(slot)
+		_emit_status(message)
+		return
+	_teardown_all_rtc()
+	setup_failed = true
+	if not transport_established and retry_supported and epoch == 0 and route_mode != 3 and source in RETRY_SOURCES:
+		_emit_status("", message + "\nRetry switches both players to Compatibility (TLS 443).", 0, source)
+	else:
+		_emit_status("", message, 0, source)
 
 
 func _poll_webrtc() -> void:
@@ -419,8 +741,11 @@ func _connect_multiplayer_signals() -> void:
 
 
 func _on_rtc_peer_connected(peer_id: int) -> void:
+	transport_established = true
 	if role == "host" and host_peers.has(peer_id):
 		host_peers[peer_id]["connected"] = true
+		host_peers[peer_id]["ever_connected"] = true
+		host_peers[peer_id]["disconnected_since_ms"] = 0
 		if peer_id >= 2 and peer_id <= MAX_PLAYERS:
 			seats[peer_id - 1]["connected"] = true
 			seats[peer_id - 1]["ready"] = true
@@ -429,6 +754,8 @@ func _on_rtc_peer_connected(peer_id: int) -> void:
 		_emit_status("Player P%d connected!" % peer_id)
 	elif role == "client" and peer_id == 1:
 		guest_connected = true
+		_guest_state["ever_connected"] = true
+		_guest_state["disconnected_since_ms"] = 0
 		seats[0]["connected"] = true
 		seats[0]["ready"] = true
 		peer_connected.emit(1, false)
@@ -515,7 +842,8 @@ func _sync_step() -> void:
 		return
 	busy = true
 	var attempt := generation
-	var params := {"retryTls": retry_requested, "ready": _local_ready()}
+	_sample_transport_established()
+	var params := {"retryTls": retry_requested, "ready": transport_established}
 	var target_slot := 0
 	if role == "host":
 		target_slot = _pick_next_sync_slot()
@@ -531,21 +859,28 @@ func _sync_step() -> void:
 	var resp := await _post_lobby(build_request_payload("sync", params), attempt)
 	if attempt != generation:
 		return
+	_sample_transport_established()
 	busy = false
 	next_poll_ms = Time.get_ticks_msec() + POLL_SYNC_MS
+	if resp.is_empty():
+		return
 	if resp.has("error"):
-		if _local_ready():
+		var status := int(resp.get("status", 0))
+		var code := safe_code(resp.get("code", "unknown_error"))
+		if transport_established:
+			_record_diag("lobby_end", {"cause": "error_after_connected"})
 			active = false
+			lobby_state_changed.emit(get_lobby_state())
 			return
 		failures += 1
-		if resp.get("code", "") == "room_expired":
+		if code == "room_expired":
 			close()
-			_emit_status("", "Room expired or closed.")
+			_emit_status("", "Room expired or closed · choose another or create one.", status, code)
 			return
-		_emit_status("", str(resp["error"]))
+		_emit_status("", str(resp["error"]), status, code)
 		if failures >= 3:
 			setup_failed = true
-			_emit_status("", "Setup failed: " + str(resp["error"]))
+			_emit_status("", "Setup failed: " + str(resp["error"]), status, code)
 		return
 
 	failures = 0
@@ -560,11 +895,23 @@ func _sync_step() -> void:
 		epoch = 1
 		retry_requested = false
 		setup_failed = false
+		transport_established = false
 		_teardown_all_rtc()
 		if role == "host":
 			_ensure_host_multiplayer_peer()
 		_emit_status("Retrying with Compatibility (TLS 443)…")
 		next_poll_ms = 0
+		return
+
+	if transport_established and bool(delta.get("complete", false)):
+		_record_diag("lobby_end", {"cause": "complete"})
+		active = false
+		lobby_state_changed.emit(get_lobby_state())
+		return
+
+	if setup_failed:
+		if not retry_supported:
+			_emit_status("", "Both players must reload the game before a compatibility retry.", 0, "retry_unsupported")
 		return
 
 	var incoming: Dictionary = delta["incoming_signals"]
@@ -578,27 +925,18 @@ func _sync_step() -> void:
 			var slot := int(slot_key)
 			if host_peers.has(slot) and not bool(host_peers[slot].get("accepted", false)):
 				var decoded := ConnectionCodes.decode(str(incoming[slot_key]))
-				if not decoded.is_empty():
+				if not decoded.is_empty() and str(decoded.get("type", "")) == "answer" and str(decoded.get("session", "")) == str(host_peers[slot].get("session", "")):
 					host_peers[slot]["accepted"] = true
+					host_peers[slot]["remote_set_ms"] = Time.get_ticks_msec()
 					_apply_remote_signal(host_peers[slot]["rtc"], decoded)
 	else:
 		if incoming.has(1) and not guest_accepted:
 			var decoded := ConnectionCodes.decode(str(incoming[1]))
-			if not decoded.is_empty():
+			if not decoded.is_empty() and str(decoded.get("type", "")) == "offer":
 				guest_accepted = true
 				_start_guest_answer(decoded)
 
 	lobby_state_changed.emit(get_lobby_state())
-
-
-func _local_ready() -> bool:
-	if role == "client":
-		return guest_connected
-	if role == "host":
-		for slot in host_peers:
-			if bool(host_peers[slot].get("connected", false)):
-				return true
-	return false
 
 
 func _pick_next_sync_slot() -> int:
@@ -620,10 +958,10 @@ func _ensure_host_multiplayer_peer() -> void:
 
 
 func _fetch_ice_servers(attempt: int) -> Array:
-	if route_mode == 2: # Direct only (no relay)
+	if route_mode == 2 and epoch == 0: # Direct only (no relay)
 		return [{"urls": ["stun:stun.cloudflare.com:3478"]}]
 	if not _ice_servers.is_empty() and _ice_expires_at - Time.get_unix_time_from_system() > 120.0:
-		return RelayCredentials.tls_only(_ice_servers) if (epoch == 1 or route_mode == 3) else _ice_servers
+		return _ice_servers
 	var req := HTTPRequest.new()
 	req.timeout = 8
 	req.body_size_limit = 65536
@@ -647,19 +985,70 @@ func _fetch_ice_servers(attempt: int) -> Array:
 		return []
 	_ice_servers = decoded["iceServers"]
 	_ice_expires_at = float(decoded["expiresAt"])
-	return RelayCredentials.tls_only(_ice_servers) if (epoch == 1 or route_mode == 3) else _ice_servers
+	return _ice_servers
+
+
+func _finalize_host_offer(slot: int) -> void:
+	if not host_peers.has(slot):
+		return
+	var entry: Dictionary = host_peers[slot]
+	if bool(entry.get("signal_finished", false)):
+		return
+	var sdp := str(entry.get("pending_sdp", ""))
+	var ice_list: Array = entry.get("ice", [])
+	if sdp.is_empty() or ice_list.is_empty():
+		return
+	entry["signal_out"] = ConnectionCodes.encode({
+		"game": "ember-coop",
+		"version": ConnectionCodes.VERSION,
+		"protocol": ConnectionCodes.PROTOCOL,
+		"type": "offer",
+		"session": entry["session"],
+		"sdp": sdp,
+		"ice": ice_list,
+	})
+	entry["signal_finished"] = true
+	next_poll_ms = 0
+
+
+func _finalize_guest_answer() -> void:
+	if guest_signal_finished:
+		return
+	var sdp := str(_guest_state.get("pending_sdp", ""))
+	var ice_list: Array = _guest_state.get("ice", [])
+	if sdp.is_empty() or ice_list.is_empty():
+		return
+	guest_signal_out = ConnectionCodes.encode({
+		"game": "ember-coop",
+		"version": ConnectionCodes.VERSION,
+		"protocol": ConnectionCodes.PROTOCOL,
+		"type": "answer",
+		"session": guest_session,
+		"sdp": sdp,
+		"ice": ice_list,
+	})
+	guest_signal_finished = true
+	_guest_state["signal_finished"] = true
+	next_poll_ms = 0
 
 
 func _start_host_offer_for(slot: int) -> void:
 	var attempt := generation
+	var now_ms := Time.get_ticks_msec()
 	var entry := {
 		"rtc": WebRTCPeerConnection.new(),
 		"session": Crypto.new().generate_random_bytes(16).hex_encode(),
 		"signal_out": "",
 		"signal_finished": false,
+		"pending_sdp": "",
 		"accepted": false,
 		"published": false,
 		"connected": false,
+		"ever_connected": false,
+		"gather_started_ms": now_ms,
+		"first_usable_ms": 0,
+		"remote_set_ms": 0,
+		"disconnected_since_ms": 0,
 		"ice": [],
 		"controller_only": bool(seats[slot - 1]["controller_only"]),
 	}
@@ -667,33 +1056,47 @@ func _start_host_offer_for(slot: int) -> void:
 	var servers := await _fetch_ice_servers(attempt)
 	if attempt != generation or not host_peers.has(slot):
 		return
+	var rtc_cfg := build_rtc_config(servers, route_mode, epoch)
+	if rtc_cfg.has("error"):
+		_handle_peer_failure("no_candidates", str(rtc_cfg["error"]), slot)
+		return
+	if route_mode != 2 and servers.is_empty():
+		_handle_peer_failure("no_candidates", "Relay credentials unavailable.", slot)
+		return
 	var rtc: WebRTCPeerConnection = entry["rtc"]
-	rtc.initialize({"iceServers": servers})
+	if rtc.initialize(rtc_cfg) != OK:
+		_handle_peer_failure("rtc_terminal", "Could not initialize WebRTC connection.", slot)
+		return
 	rtc.session_description_created.connect(func(type: String, sdp: String):
 		if attempt != generation or not host_peers.has(slot):
 			return
 		rtc.set_local_description(type, sdp)
 		entry["pending_sdp"] = sdp
+		var ice_now: Array = entry["ice"]
+		var need_relay := requires_relay_only(route_mode, epoch)
+		var usable := has_relay_candidate(ice_now) if need_relay else (not ice_now.is_empty())
+		if usable and int(entry["first_usable_ms"]) <= 0:
+			entry["first_usable_ms"] = Time.get_ticks_msec()
+		if rtc.get_gathering_state() == WebRTCPeerConnection.GATHERING_STATE_COMPLETE and usable:
+			_finalize_host_offer(slot)
 	)
 	rtc.ice_candidate_created.connect(func(mid: String, idx: int, name: String):
 		if attempt != generation or not host_peers.has(slot):
 			return
-		entry["ice"].append([mid, idx, name])
-		if entry["ice"].size() >= 1 and entry.has("pending_sdp") and not bool(entry["signal_finished"]):
-			entry["signal_out"] = ConnectionCodes.encode({
-				"game": "ember-coop",
-				"version": ConnectionCodes.VERSION,
-				"protocol": ConnectionCodes.PROTOCOL,
-				"type": "offer",
-				"session": entry["session"],
-				"sdp": entry["pending_sdp"],
-				"ice": entry["ice"],
-			})
-			entry["signal_finished"] = true
-			next_poll_ms = 0
+		var ice_list: Array = entry["ice"]
+		if ice_list.size() < MAX_ICE_CANDIDATES:
+			ice_list.append([mid, idx, name])
+		var need_relay := requires_relay_only(route_mode, epoch)
+		var usable := has_relay_candidate(ice_list) if need_relay else (not ice_list.is_empty())
+		if usable and not str(entry["pending_sdp"]).is_empty() and int(entry["first_usable_ms"]) <= 0:
+			entry["first_usable_ms"] = Time.get_ticks_msec()
+		var gcomplete := rtc.get_gathering_state() == WebRTCPeerConnection.GATHERING_STATE_COMPLETE
+		if should_finalize_gathering(entry, gcomplete, Time.get_ticks_msec(), route_mode, epoch):
+			_finalize_host_offer(slot)
 	)
 	_ensure_host_multiplayer_peer()
 	multiplayer_peer.add_peer(rtc, slot)
+	entry["gather_started_ms"] = Time.get_ticks_msec()
 	rtc.create_offer()
 
 
@@ -703,40 +1106,55 @@ func _start_guest_answer(offer: Dictionary) -> void:
 	guest_signal_out = ""
 	guest_signal_finished = false
 	guest_published = false
+	_reset_guest_state()
+	_guest_state["gather_started_ms"] = Time.get_ticks_msec()
 	var servers := await _fetch_ice_servers(attempt)
 	if attempt != generation:
 		return
+	var rtc_cfg := build_rtc_config(servers, route_mode, epoch)
+	if rtc_cfg.has("error"):
+		_handle_peer_failure("no_candidates", str(rtc_cfg["error"]), 1)
+		return
+	if route_mode != 2 and servers.is_empty():
+		_handle_peer_failure("no_candidates", "Relay credentials unavailable.", 1)
+		return
 	guest_rtc = WebRTCPeerConnection.new()
-	guest_rtc.initialize({"iceServers": servers})
-	var ice_list: Array = []
-	var pending := {}
+	if guest_rtc.initialize(rtc_cfg) != OK:
+		_handle_peer_failure("rtc_terminal", "Could not initialize WebRTC connection.", 1)
+		return
 	guest_rtc.session_description_created.connect(func(type: String, sdp: String):
 		if attempt != generation or guest_rtc == null:
 			return
 		guest_rtc.set_local_description(type, sdp)
-		pending["sdp"] = sdp
+		_guest_state["pending_sdp"] = sdp
+		var ice_now: Array = _guest_state["ice"]
+		var need_relay := requires_relay_only(route_mode, epoch)
+		var usable := has_relay_candidate(ice_now) if need_relay else (not ice_now.is_empty())
+		if usable and int(_guest_state["first_usable_ms"]) <= 0:
+			_guest_state["first_usable_ms"] = Time.get_ticks_msec()
+		if guest_rtc.get_gathering_state() == WebRTCPeerConnection.GATHERING_STATE_COMPLETE and usable:
+			_finalize_guest_answer()
 	)
 	guest_rtc.ice_candidate_created.connect(func(mid: String, idx: int, name: String):
 		if attempt != generation or guest_rtc == null:
 			return
-		ice_list.append([mid, idx, name])
-		if ice_list.size() >= 1 and pending.has("sdp") and not guest_signal_finished:
-			guest_signal_out = ConnectionCodes.encode({
-				"game": "ember-coop",
-				"version": ConnectionCodes.VERSION,
-				"protocol": ConnectionCodes.PROTOCOL,
-				"type": "answer",
-				"session": guest_session,
-				"sdp": pending["sdp"],
-				"ice": ice_list,
-			})
-			guest_signal_finished = true
-			next_poll_ms = 0
+		var ice_list: Array = _guest_state["ice"]
+		if ice_list.size() < MAX_ICE_CANDIDATES:
+			ice_list.append([mid, idx, name])
+		var need_relay := requires_relay_only(route_mode, epoch)
+		var usable := has_relay_candidate(ice_list) if need_relay else (not ice_list.is_empty())
+		if usable and not str(_guest_state["pending_sdp"]).is_empty() and int(_guest_state["first_usable_ms"]) <= 0:
+			_guest_state["first_usable_ms"] = Time.get_ticks_msec()
+		var gcomplete := guest_rtc.get_gathering_state() == WebRTCPeerConnection.GATHERING_STATE_COMPLETE
+		if should_finalize_gathering(_guest_state, gcomplete, Time.get_ticks_msec(), route_mode, epoch):
+			_finalize_guest_answer()
 	)
 	multiplayer_peer = WebRTCMultiplayerPeer.new()
 	multiplayer_peer.create_client(local_slot)
 	_connect_multiplayer_signals()
 	multiplayer_peer.add_peer(guest_rtc, 1)
+	_guest_state["gather_started_ms"] = Time.get_ticks_msec()
+	_guest_state["remote_set_ms"] = Time.get_ticks_msec()
 	_apply_remote_signal(guest_rtc, offer)
 
 
@@ -750,6 +1168,7 @@ func _apply_remote_signal(rtc: WebRTCPeerConnection, decoded: Dictionary) -> voi
 
 
 func _post_lobby(payload: Dictionary, attempt: int) -> Dictionary:
+	var action := str(payload.get("action", "unknown"))
 	var req := HTTPRequest.new()
 	req.timeout = 10
 	req.body_size_limit = 70000
@@ -763,21 +1182,26 @@ func _post_lobby(payload: Dictionary, attempt: int) -> Dictionary:
 	)
 	if err != OK:
 		req.queue_free()
-		return {"error": "Network unavailable", "code": "unknown_error"}
+		_record_diag("http", {"action": action, "status": -1, "code": "unknown_error"})
+		return {"error": "Network unavailable", "status": -1, "code": "unknown_error"}
 	var res: Array = await req.request_completed
 	req.queue_free()
 	if attempt != generation:
 		return {}
 	if res[0] != HTTPRequest.RESULT_SUCCESS:
-		return {"error": "Network unavailable", "code": "unknown_error"}
+		_record_diag("http", {"action": action, "status": -1, "code": "unknown_error"})
+		return {"error": "Network unavailable", "status": -1, "code": "unknown_error"}
 	var parsed = JSON.parse_string(res[3].get_string_from_utf8())
+	var http_status := int(res[1])
 	if not parsed is Dictionary:
-		return {"error": "Room service unavailable", "code": "unknown_error"}
-	if int(res[1]) != 200:
-		var code := safe_code(parsed.get("error", "unknown_error"))
-		return {"error": "Room error (HTTP %d · %s)" % [int(res[1]), code], "status": int(res[1]), "code": code}
+		_record_diag("http", {"action": action, "status": http_status, "code": "unknown_error"})
+		return {"error": "Room service unavailable", "status": http_status, "code": "unknown_error"}
+	var code := safe_code(parsed.get("error", "ok"))
+	_record_diag("http", {"action": action, "status": http_status, "code": code})
+	if http_status != 200:
+		return {"error": service_error(http_status, code), "status": http_status, "code": code}
 	if int(parsed.get("version", 0)) != 1:
-		return {"error": "Incompatible room service", "code": "unknown_error"}
+		return {"error": "Incompatible room service", "status": http_status, "code": "unknown_error"}
 	return parsed
 
 
@@ -807,12 +1231,15 @@ func _teardown_all_rtc() -> void:
 	guest_signal_finished = false
 	guest_signal_out = ""
 	guest_connected = false
+	_reset_guest_state()
 
 
 func close() -> void:
 	var old_room := room_id
 	var old_seat := seat
 	generation += 1
+	directory_generation += 1
+	listing_busy = false
 	active = false
 	busy = false
 	room_id = ""
@@ -823,6 +1250,7 @@ func close() -> void:
 	retry_supported = false
 	retry_requested = false
 	setup_failed = false
+	transport_established = false
 	failures = 0
 	_teardown_all_rtc()
 	_reset_seats()
