@@ -240,7 +240,9 @@
           left: calc(env(safe-area-inset-left,0px) + 8px); transform: none;
           top: calc(env(safe-area-inset-top,0px) + 60px); max-width: calc(100vw - 16px);
         }
-        .ec-weapon-bar.with-touch { bottom: calc(env(safe-area-inset-bottom,0px) + 176px); }
+        .ec-weapon-bar.with-touch {
+          top: calc(env(safe-area-inset-top,0px) + 126px); bottom: auto;
+        }
       }
       .ec-drawer {
         pointer-events: auto; background: rgba(14,12,12,0.96); border: 2px solid rgba(230,184,92,0.34);
@@ -2056,6 +2058,7 @@
 
     // Active Room Card (when inside a room)
     if (roomId) {
+      if (dom.lobbyCloseBtn) dom.lobbyCloseBtn.style.display = '';
       if (dom.lobbyTitle) dom.lobbyTitle.textContent = `Room ${roomId}`;
       const seatPills = [];
       for (let s = 1; s <= roomMaxPlayers; s++) {
@@ -2091,6 +2094,7 @@
     // Step 1: Playtest Key Gate
     if (!keyVerified) {
       if (dom.lobbyTitle) dom.lobbyTitle.textContent = 'Private Rooms · Playtest Key';
+      if (dom.lobbyCloseBtn) dom.lobbyCloseBtn.style.display = 'none';
       const keyInput = el('input', {
         className: 'ec-input',
         type: 'password',
@@ -2106,7 +2110,7 @@
       dom.lobbyBody.append(
         el('div', { style: { fontSize: '12px', color: '#b8aa92' }, text: pendingAutoJoinRoom ? `Enter your playtest key to join room ${pendingAutoJoinRoom}.` : 'Enter the playtest key to browse or host private rooms. Never saved to browser storage.' }),
         keyInput,
-        keyError ? el('div', { style: { fontSize: '12px', color: '#ff7a6b', fontWeight: '600' }, text: keyError }) : null,
+        ...(keyError ? [el('div', { style: { fontSize: '12px', color: '#ff7a6b', fontWeight: '600' }, text: keyError })] : []),
         el('div', { className: 'ec-grid2', style: { marginTop: '4px' } }, [
           el('button', { className: 'ec-btn primary', text: keyBusy ? 'Verifying…' : 'Continue', onClick: () => verifyKeyAndContinue(keyInput.value) }),
           el('button', { className: 'ec-btn', text: 'Back', onClick: () => closeLobbyModal() }),
@@ -2116,6 +2120,7 @@
     }
 
     // Step 2: Open Rooms Directory
+    if (dom.lobbyCloseBtn) dom.lobbyCloseBtn.style.display = '';
     if (dom.lobbyTitle) dom.lobbyTitle.textContent = 'Private Rooms · Open Rooms';
     const nameInput = el('input', { className: 'ec-input', maxlength: '24', placeholder: 'Player name', value: playerName });
     nameInput.addEventListener('input', () => { const t = nameInput.value.trim(); if (t) playerName = t.slice(0, 24); });

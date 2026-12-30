@@ -342,6 +342,7 @@ Deno.test("2-Step Private Rooms: 401/403 stays on key gate, 200 transitions to O
   const contBtn = nodes.find((n) => n.tagName === "BUTTON" && n.textContent === "Continue");
   assert(contBtn, "Step 1 must show Continue button");
   assert(nodes.some((n) => n.tagName === "BUTTON" && n.textContent === "Back"), "Step 1 must show Back button");
+  assert(!nodes.some((n) => n.textContent === "null"), "Step 1 must never render literal 'null' text");
 
   // 401 invalid key stays on Step 1 with clear error
   keyInput.value = "bad-key-12345";
