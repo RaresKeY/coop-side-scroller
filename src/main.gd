@@ -70,6 +70,7 @@ var _hud_tick := 0
 var _native_entries: Dictionary = {} # instance_id -> entry config + JS callbacks
 var _active_native_id := 0
 var _clipboard_read_cb = null
+var _paste_fallback_cb = null
 
 
 class EdgeWarningsOverlay extends Control:
@@ -326,21 +327,29 @@ func _register_web_paste_fallback() -> void:
 	var native_iface = JavaScriptBridge.get_interface("EmberNativeInput")
 	if native_iface == null:
 		return
-	_clipboard_read_cb = JavaScriptBridge.create_callback(func(args):
-		if args.size() == 0 or _active_native_id == 0:
+	_paste_fallback_cb = JavaScriptBridge.create_callback(func(args):
+		if args.size() == 0:
+			return
+		var target_id: int = _active_native_id
+		if target_id == 0:
+			var focused := get_viewport().gui_get_focus_owner()
+			if focused is LineEdit and _native_entries.has(focused.get_instance_id()):
+				target_id = focused.get_instance_id()
+		if target_id == 0 or not _native_entries.has(target_id):
 			return
 		var txt: String = str(args[0]).strip_edges()
-		if txt.is_empty() or not _native_entries.has(_active_native_id):
+		if txt.is_empty():
 			return
-		var entry: Dictionary = _native_entries[_active_native_id]
+		var entry: Dictionary = _native_entries[target_id]
 		var edit: LineEdit = entry["edit"] as LineEdit
 		if is_instance_valid(edit) and edit.is_visible_in_tree():
 			var lim: int = int(entry["limit"])
 			edit.text = txt.left(lim)
 			edit.text_changed.emit(edit.text)
-			native_iface.setValue(str(_active_native_id), edit.text)
+			if bool(entry.get("mounted", false)):
+				native_iface.setValue(str(target_id), edit.text)
 	)
-	native_iface.setPasteFallback(_clipboard_read_cb)
+	native_iface.setPasteFallback(_paste_fallback_cb)
 
 
 func paste_into_entry(edit: LineEdit, limit: int = 128, on_commit: Callable = Callable()) -> void:
