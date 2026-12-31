@@ -1,24 +1,30 @@
 class_name SettingsPanel
 extends Control
 
-## Non-secret preferences panel (user://settings.json).
-## Default play mode is "direct" (play straight on phone/device).
-## The playtest key stays strictly in memory and is NEVER persisted.
+## Forged icon-first Settings sheet (user://settings.json).
+## Matches the Settings imagegen reference:
+## - Header: gear icon + SETTINGS + ember icon-only check Done button
+## - 2 large forged Play Mode cards (Direct phone vs Shared TV + compact Host/Controller row)
+## - 2x2 icon toggle tile grid (Audio, Shake, Low Flash, Touch · Auto|On|Off)
+## - Shield icon + segmented route pills (Auto, Relay, TLS, Direct)
+## - User icon + Player Name input + 1-tap Paste icon button
+## Playtest key stays strictly memory-only (managed by Key Gate) and is NEVER persisted.
 
 signal settings_changed(settings: Dictionary)
 signal play_mode_changed(play_mode: String, shared_role: String)
 signal closed()
 
-const DEFAULT_PATH := "user://settings.json"
-const BG_DARK := Color(0.055, 0.050, 0.048, 0.95)
-const SURFACE := Color(0.105, 0.090, 0.080, 0.95)
-const GOLD := Color("e6b85c")
-const GOLD_DIM := Color(0.902, 0.722, 0.361, 0.30)
-const EMBER := Color("d86b28")
-const TEXT_MAIN := Color("f3ead7")
-const TEXT_MUTED := Color("b8aa92")
+const UiIconsScript := preload("res://src/ui/ui_icons.gd")
+const UiThemeScript := preload("res://src/ui/ui_theme.gd")
 
+const DEFAULT_PATH := "user://settings.json"
 const FORBIDDEN_KEYS := ["playtest_key", "key", "token", "secret", "password", "authorization", "seat"]
+const ROUTE_PILLS := [
+	{"mode": 0, "label": "Auto"},
+	{"mode": 1, "label": "Relay"},
+	{"mode": 3, "label": "TLS"},
+	{"mode": 2, "label": "Direct"},
+]
 
 var settings_path := DEFAULT_PATH
 var play_mode := "direct" # "direct" (default) | "shared_screen"
@@ -35,22 +41,28 @@ var stage_index := 0
 
 # Memory-only — never saved to disk or localStorage.
 var _playtest_key := ""
+var _browser_paster: Callable = Callable()
 
 var _sheet: PanelContainer
+var _done_btn: Button
 var _mode_direct_btn: Button
+var _mode_direct_icon: TextureRect
+var _mode_direct_lbl: Label
 var _mode_shared_btn: Button
+var _mode_shared_icon: TextureRect
+var _mode_shared_lbl: Label
 var _shared_group: VBoxContainer
 var _role_host_btn: Button
 var _role_ctrl_btn: Button
-var _host_p1_check: CheckButton
-var _touch_opt: OptionButton
-var _shake_check: CheckButton
-var _low_flash_check: CheckButton
-var _audio_check: CheckButton
-var _route_opt: OptionButton
+var _host_p1_btn: Button
+var _audio_btn: Button
+var _shake_btn: Button
+var _low_flash_btn: Button
+var _touch_btn: Button
+var _touch_badge_lbl: Label
+var _route_buttons: Dictionary = {} # route_mode int -> Button
 var _name_edit: LineEdit
-var _key_edit: LineEdit
-var _key_status: Label
+var _paste_name_btn: Button
 var _syncing := false
 
 
@@ -67,7 +79,7 @@ func _ready() -> void:
 
 func _build_ui() -> void:
 	var backdrop := ColorRect.new()
-	backdrop.color = Color(0.02, 0.015, 0.015, 0.65)
+	backdrop.color = Color(0.02, 0.015, 0.015, 0.68)
 	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	backdrop.gui_input.connect(func(event: InputEvent):
 		if (event is InputEventMouseButton and event.pressed) or (event is InputEventScreenTouch and event.pressed):
@@ -77,38 +89,47 @@ func _build_ui() -> void:
 
 	_sheet = PanelContainer.new()
 	_sheet.mouse_filter = Control.MOUSE_FILTER_STOP
-	var style := StyleBoxFlat.new()
-	style.bg_color = BG_DARK
-	style.border_color = GOLD_DIM
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(12)
-	style.content_margin_left = 14
-	style.content_margin_right = 14
-	style.content_margin_top = 12
-	style.content_margin_bottom = 12
-	_sheet.add_theme_stylebox_override("panel", style)
+	_sheet.add_theme_stylebox_override("panel", UiThemeScript.panel_box(UiThemeScript.OBSIDIAN, UiThemeScript.GOLD, 2, 12, 14))
+	_attach_corner_brackets(_sheet)
 	add_child(_sheet)
 
 	var frame := VBoxContainer.new()
-	frame.add_theme_constant_override("separation", 10)
+	frame.add_theme_constant_override("separation", 12)
 	frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_sheet.add_child(frame)
 
+	# Header: gear icon + SETTINGS + ember icon-only check Done button
 	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 10)
 	frame.add_child(header)
+
+	var gear_icon := TextureRect.new()
+	gear_icon.custom_minimum_size = Vector2(24, 24)
+	gear_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	gear_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	gear_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	gear_icon.texture = UiIconsScript.get_icon("gear", 26, UiThemeScript.GOLD_BRIGHT)
+	header.add_child(gear_icon)
+
 	var title := Label.new()
-	title.text = "Settings"
+	title.text = "SETTINGS"
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title.add_theme_font_size_override("font_size", 19)
-	title.add_theme_color_override("font_color", GOLD)
+	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 20)
+	title.add_theme_color_override("font_color", UiThemeScript.GOLD_BRIGHT)
 	header.add_child(title)
-	var close_top := Button.new()
-	close_top.text = "Done"
-	close_top.custom_minimum_size = Vector2(72, 44)
-	_style_btn(close_top, true)
-	close_top.pressed.connect(close_panel)
-	header.add_child(close_top)
+
+	_done_btn = Button.new()
+	_done_btn.text = ""
+	_done_btn.tooltip_text = "Done"
+	_done_btn.custom_minimum_size = Vector2(44, 44)
+	_done_btn.icon = UiIconsScript.get_icon("check", 24, Color.WHITE)
+	_done_btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_done_btn.expand_icon = false
+	UiThemeScript.style_btn(_done_btn, true, false)
+	_done_btn.pressed.connect(close_panel)
+	header.add_child(_done_btn)
 
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -118,147 +139,160 @@ func _build_ui() -> void:
 
 	var body := VBoxContainer.new()
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	body.add_theme_constant_override("separation", 10)
+	body.add_theme_constant_override("separation", 12)
 	scroll.add_child(body)
 
-	# Play Mode section
-	body.add_child(_section_label("Play Mode"))
+	# Play Mode: 2 large forged icon-led cards
 	var mode_row := HBoxContainer.new()
-	mode_row.add_theme_constant_override("separation", 8)
+	mode_row.add_theme_constant_override("separation", 10)
 	body.add_child(mode_row)
-	_mode_direct_btn = Button.new()
-	_mode_direct_btn.text = "Direct on Device\n(Default)"
-	_mode_direct_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_mode_direct_btn.custom_minimum_size = Vector2(0, 52)
+
+	var direct_parts := _make_mode_card("phone", "Direct")
+	_mode_direct_btn = direct_parts["btn"]
+	_mode_direct_icon = direct_parts["icon"]
+	_mode_direct_lbl = direct_parts["label"]
 	_mode_direct_btn.pressed.connect(func(): set_play_mode("direct", shared_role))
 	mode_row.add_child(_mode_direct_btn)
 
-	_mode_shared_btn = Button.new()
-	_mode_shared_btn.text = "Shared Screen +\nPhone Controller"
-	_mode_shared_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_mode_shared_btn.custom_minimum_size = Vector2(0, 52)
+	var shared_parts := _make_mode_card("tv", "Shared")
+	_mode_shared_btn = shared_parts["btn"]
+	_mode_shared_icon = shared_parts["icon"]
+	_mode_shared_lbl = shared_parts["label"]
 	_mode_shared_btn.pressed.connect(func(): set_play_mode("shared_screen", shared_role))
 	mode_row.add_child(_mode_shared_btn)
 
+	# Compact Host / Controller sub-row when Shared selected
 	_shared_group = VBoxContainer.new()
 	_shared_group.add_theme_constant_override("separation", 6)
 	body.add_child(_shared_group)
 	var role_row := HBoxContainer.new()
 	role_row.add_theme_constant_override("separation", 8)
 	_shared_group.add_child(role_row)
+
 	_role_host_btn = Button.new()
-	_role_host_btn.text = "Shared Screen Host"
+	_role_host_btn.text = "Host"
 	_role_host_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_role_host_btn.custom_minimum_size = Vector2(0, 44)
+	_role_host_btn.icon = UiIconsScript.get_icon("tv", 18, UiThemeScript.GOLD)
+	_role_host_btn.add_theme_constant_override("h_separation", 6)
 	_role_host_btn.pressed.connect(func(): set_play_mode("shared_screen", "host"))
 	role_row.add_child(_role_host_btn)
+
 	_role_ctrl_btn = Button.new()
-	_role_ctrl_btn.text = "Phone Controller"
+	_role_ctrl_btn.text = "Controller"
 	_role_ctrl_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_role_ctrl_btn.custom_minimum_size = Vector2(0, 44)
+	_role_ctrl_btn.icon = UiIconsScript.get_icon("gamepad", 18, UiThemeScript.GOLD)
+	_role_ctrl_btn.add_theme_constant_override("h_separation", 6)
 	_role_ctrl_btn.pressed.connect(func(): set_play_mode("shared_screen", "controller"))
 	role_row.add_child(_role_ctrl_btn)
 
-	_host_p1_check = CheckButton.new()
-	_host_p1_check.text = "Host plays P1"
-	_host_p1_check.custom_minimum_size.y = 44
-	_host_p1_check.toggled.connect(func(v: bool):
+	_host_p1_btn = Button.new()
+	_host_p1_btn.text = "Host plays P1"
+	_host_p1_btn.custom_minimum_size = Vector2(0, 40)
+	_host_p1_btn.toggle_mode = true
+	_host_p1_btn.pressed.connect(func():
 		if _syncing:
 			return
-		host_plays_p1 = v
+		host_plays_p1 = not host_plays_p1
+		_sync_ui_from_state()
 		_commit_change()
 	)
-	_shared_group.add_child(_host_p1_check)
+	_shared_group.add_child(_host_p1_btn)
 
-	# Controls & Accessibility
-	body.add_child(_section_label("Controls & Accessibility"))
-	var touch_row := HBoxContainer.new()
-	touch_row.add_theme_constant_override("separation", 8)
-	body.add_child(touch_row)
-	var touch_lbl := Label.new()
-	touch_lbl.text = "Touch Controls"
-	touch_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	touch_lbl.add_theme_color_override("font_color", TEXT_MAIN)
-	touch_row.add_child(touch_lbl)
-	_touch_opt = OptionButton.new()
-	_touch_opt.custom_minimum_size = Vector2(148, 44)
-	_touch_opt.add_item("Auto", 0)
-	_touch_opt.add_item("Always On", 1)
-	_touch_opt.add_item("Off", 2)
-	_touch_opt.item_selected.connect(func(idx: int):
-		if _syncing:
-			return
-		touch_mode = ["auto", "on", "off"][clampi(idx, 0, 2)]
+	# 2x2 Icon Toggle Tile Grid
+	var tile_grid := GridContainer.new()
+	tile_grid.columns = 2
+	tile_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tile_grid.add_theme_constant_override("h_separation", 10)
+	tile_grid.add_theme_constant_override("v_separation", 10)
+	body.add_child(tile_grid)
+
+	_audio_btn = _make_toggle_tile("sound_on", "Audio")
+	_audio_btn.pressed.connect(func():
+		audio_enabled = not audio_enabled
+		_sync_ui_from_state()
 		_commit_change()
 	)
-	touch_row.add_child(_touch_opt)
+	tile_grid.add_child(_audio_btn)
 
-	_shake_check = CheckButton.new()
-	_shake_check.text = "Screen Shake"
-	_shake_check.custom_minimum_size.y = 44
-	_shake_check.toggled.connect(func(v: bool):
-		if _syncing:
-			return
-		screen_shake = v
+	_shake_btn = _make_toggle_tile("shake", "Shake")
+	_shake_btn.pressed.connect(func():
+		screen_shake = not screen_shake
+		_sync_ui_from_state()
 		_commit_change()
 	)
-	body.add_child(_shake_check)
+	tile_grid.add_child(_shake_btn)
 
-	_low_flash_check = CheckButton.new()
-	_low_flash_check.text = "Low-Flash Hits"
-	_low_flash_check.custom_minimum_size.y = 44
-	_low_flash_check.toggled.connect(func(v: bool):
-		if _syncing:
-			return
-		low_flash = v
+	_low_flash_btn = _make_toggle_tile("low_flash", "Low Flash")
+	_low_flash_btn.pressed.connect(func():
+		low_flash = not low_flash
+		_sync_ui_from_state()
 		_commit_change()
 	)
-	body.add_child(_low_flash_check)
+	tile_grid.add_child(_low_flash_btn)
 
-	_audio_check = CheckButton.new()
-	_audio_check.text = "Audio"
-	_audio_check.custom_minimum_size.y = 44
-	_audio_check.toggled.connect(func(v: bool):
-		if _syncing:
-			return
-		audio_enabled = v
+	_touch_btn = _make_touch_cycle_tile()
+	_touch_btn.pressed.connect(func():
+		var order := ["auto", "on", "off"]
+		var next_idx := (order.find(touch_mode) + 1) % order.size()
+		touch_mode = order[next_idx]
+		_sync_ui_from_state()
 		_commit_change()
 	)
-	body.add_child(_audio_check)
+	tile_grid.add_child(_touch_btn)
 
-	# Network & Identity
-	body.add_child(_section_label("Multiplayer & Identity"))
+	# Compact shield icon + segmented route pills
+	var route_bar := PanelContainer.new()
+	route_bar.add_theme_stylebox_override("panel", _forged_well(UiThemeScript.GOLD_DIM, 1, 8, 6))
+	body.add_child(route_bar)
+
 	var route_row := HBoxContainer.new()
-	route_row.add_theme_constant_override("separation", 8)
-	body.add_child(route_row)
-	var route_lbl := Label.new()
-	route_lbl.text = "Route"
-	route_lbl.add_theme_color_override("font_color", TEXT_MAIN)
-	route_row.add_child(route_lbl)
-	_route_opt = OptionButton.new()
-	_route_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_route_opt.custom_minimum_size.y = 44
-	_route_opt.add_item("Direct + Relay fallback", 0)
-	_route_opt.add_item("Relay only (test)", 1)
-	_route_opt.add_item("Direct only (no relay)", 2)
-	_route_opt.add_item("Compatibility (TLS 443)", 3)
-	_route_opt.item_selected.connect(func(idx: int):
-		if _syncing:
-			return
-		route_mode = clampi(idx, 0, 3)
-		_commit_change()
-	)
-	route_row.add_child(_route_opt)
+	route_row.add_theme_constant_override("separation", 6)
+	route_bar.add_child(route_row)
 
-	var name_lbl := Label.new()
-	name_lbl.text = "Player Name (1–24 chars)"
-	name_lbl.add_theme_font_size_override("font_size", 12)
-	name_lbl.add_theme_color_override("font_color", TEXT_MUTED)
-	body.add_child(name_lbl)
+	var shield_icon := TextureRect.new()
+	shield_icon.custom_minimum_size = Vector2(22, 22)
+	shield_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	shield_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	shield_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	shield_icon.texture = UiIconsScript.get_icon("shield", 22, UiThemeScript.GOLD)
+	route_row.add_child(shield_icon)
+
+	for pill in ROUTE_PILLS:
+		var rm := int(pill["mode"])
+		var pbtn := Button.new()
+		pbtn.text = str(pill["label"])
+		pbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		pbtn.custom_minimum_size = Vector2(0, 38)
+		pbtn.add_theme_font_size_override("font_size", 12)
+		pbtn.pressed.connect(func():
+			route_mode = rm
+			_sync_ui_from_state()
+			_commit_change()
+		)
+		route_row.add_child(pbtn)
+		_route_buttons[rm] = pbtn
+
+	# Compact user icon + player name input + 1-tap paste icon button
+	var name_row := HBoxContainer.new()
+	name_row.add_theme_constant_override("separation", 8)
+	body.add_child(name_row)
+
+	var user_icon := TextureRect.new()
+	user_icon.custom_minimum_size = Vector2(22, 22)
+	user_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	user_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	user_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	user_icon.texture = UiIconsScript.get_icon("user", 22, UiThemeScript.GOLD)
+	name_row.add_child(user_icon)
+
 	_name_edit = LineEdit.new()
 	_name_edit.max_length = 24
-	_name_edit.custom_minimum_size.y = 44
-	_name_edit.placeholder_text = "Adventurer"
+	_name_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_name_edit.custom_minimum_size = Vector2(0, 44)
+	_name_edit.placeholder_text = "Player name"
+	UiThemeScript.style_input(_name_edit)
 	_name_edit.text_changed.connect(func(val: String):
 		if _syncing:
 			return
@@ -267,57 +301,152 @@ func _build_ui() -> void:
 			player_name = cleaned
 			_commit_change()
 	)
-	body.add_child(_name_edit)
+	name_row.add_child(_name_edit)
 
-	var key_lbl := Label.new()
-	key_lbl.text = "Playtest Key (memory only · never saved)"
-	key_lbl.add_theme_font_size_override("font_size", 12)
-	key_lbl.add_theme_color_override("font_color", TEXT_MUTED)
-	body.add_child(key_lbl)
-	_key_edit = LineEdit.new()
-	_key_edit.secret = true
-	_key_edit.max_length = 128
-	_key_edit.custom_minimum_size.y = 44
-	_key_edit.placeholder_text = "8–128 characters"
-	_key_edit.text_changed.connect(func(val: String):
-		if _syncing:
-			return
-		_playtest_key = val.strip_edges()
-		_update_key_status()
-		settings_changed.emit(get_settings())
-	)
-	body.add_child(_key_edit)
-
-	_key_status = Label.new()
-	_key_status.add_theme_font_size_override("font_size", 11)
-	_key_status.add_theme_color_override("font_color", TEXT_MUTED)
-	body.add_child(_key_status)
+	_paste_name_btn = Button.new()
+	_paste_name_btn.text = ""
+	_paste_name_btn.tooltip_text = "Paste name"
+	_paste_name_btn.custom_minimum_size = Vector2(44, 44)
+	_paste_name_btn.icon = UiIconsScript.get_icon("paste", 20, UiThemeScript.GOLD_BRIGHT)
+	_paste_name_btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_paste_name_btn.expand_icon = false
+	UiThemeScript.style_btn(_paste_name_btn, false, false)
+	_paste_name_btn.pressed.connect(_on_paste_name_pressed)
+	name_row.add_child(_paste_name_btn)
 
 
-func _section_label(text: String) -> Label:
+func _make_mode_card(icon_name: String, label_text: String) -> Dictionary:
+	var btn := Button.new()
+	btn.text = ""
+	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn.custom_minimum_size = Vector2(0, 86)
+
+	var col := VBoxContainer.new()
+	col.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	col.alignment = BoxContainer.ALIGNMENT_CENTER
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_theme_constant_override("separation", 6)
+	btn.add_child(col)
+
+	var icon_rect := TextureRect.new()
+	icon_rect.custom_minimum_size = Vector2(30, 30)
+	icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon_rect.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	icon_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	icon_rect.texture = UiIconsScript.get_icon(icon_name, 32, UiThemeScript.TEXT_MAIN)
+	col.add_child(icon_rect)
+
 	var lbl := Label.new()
-	lbl.text = text.to_upper()
-	lbl.add_theme_font_size_override("font_size", 11)
-	lbl.add_theme_color_override("font_color", GOLD)
-	return lbl
+	lbl.text = label_text
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lbl.add_theme_font_size_override("font_size", 14)
+	lbl.add_theme_color_override("font_color", UiThemeScript.TEXT_MAIN)
+	col.add_child(lbl)
+
+	return {"btn": btn, "icon": icon_rect, "label": lbl}
 
 
-func _style_btn(btn: Button, active: bool) -> void:
-	var n := StyleBoxFlat.new()
-	n.bg_color = EMBER if active else SURFACE
-	n.border_color = GOLD if active else GOLD_DIM
-	n.set_border_width_all(2 if active else 1)
-	n.set_corner_radius_all(8)
-	n.content_margin_left = 10
-	n.content_margin_right = 10
-	n.content_margin_top = 6
-	n.content_margin_bottom = 6
-	btn.add_theme_stylebox_override("normal", n)
+func _make_toggle_tile(icon_name: String, label_text: String) -> Button:
+	var btn := Button.new()
+	btn.text = label_text
+	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn.custom_minimum_size = Vector2(0, 50)
+	btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	btn.icon = UiIconsScript.get_icon(icon_name, 22, UiThemeScript.GOLD)
+	btn.add_theme_constant_override("h_separation", 10)
+	btn.add_theme_font_size_override("font_size", 13)
+	return btn
+
+
+func _make_touch_cycle_tile() -> Button:
+	var btn := Button.new()
+	btn.text = ""
+	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn.custom_minimum_size = Vector2(0, 50)
+	btn.tooltip_text = "Touch · Auto / On / Off"
+
+	var row := HBoxContainer.new()
+	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	row.offset_left = 10
+	row.offset_right = -10
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 8)
+	btn.add_child(row)
+
+	var icon_rect := TextureRect.new()
+	icon_rect.custom_minimum_size = Vector2(20, 20)
+	icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon_rect.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	icon_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	icon_rect.texture = UiIconsScript.get_icon("touch", 22, UiThemeScript.GOLD_BRIGHT)
+	row.add_child(icon_rect)
+
+	var lbl := Label.new()
+	lbl.text = "Touch"
+	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lbl.add_theme_font_size_override("font_size", 13)
+	lbl.add_theme_color_override("font_color", UiThemeScript.TEXT_MAIN)
+	row.add_child(lbl)
+
+	var badge_frame := PanelContainer.new()
+	badge_frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	badge_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var bs := StyleBoxFlat.new()
+	bs.bg_color = UiThemeScript.GOLD
+	bs.set_corner_radius_all(4)
+	bs.content_margin_left = 6
+	bs.content_margin_right = 6
+	bs.content_margin_top = 2
+	bs.content_margin_bottom = 2
+	badge_frame.add_theme_stylebox_override("panel", bs)
+	row.add_child(badge_frame)
+
+	_touch_badge_lbl = Label.new()
+	_touch_badge_lbl.text = "Auto"
+	_touch_badge_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_touch_badge_lbl.add_theme_font_size_override("font_size", 10)
+	_touch_badge_lbl.add_theme_color_override("font_color", Color(0.12, 0.08, 0.03, 1.0))
+	badge_frame.add_child(_touch_badge_lbl)
+
+	return btn
+
+
+func _style_toggle_tile(btn: Button, is_on: bool, icon_name: String) -> void:
+	var bg := Color(0.24, 0.175, 0.085, 0.96) if is_on else Color(0.105, 0.118, 0.135, 0.92)
+	var border := UiThemeScript.GOLD if is_on else Color(0.45, 0.50, 0.56, 0.48)
+	var n := UiThemeScript.panel_box(bg, border, 2 if is_on else 1, 8, 10)
+	n.shadow_size = 3
+	n.shadow_offset = Vector2(0, 2)
 	var h := n.duplicate()
-	h.border_color = GOLD
+	h.bg_color = bg.lightened(0.08)
+	h.border_color = UiThemeScript.GOLD_BRIGHT
+	btn.add_theme_stylebox_override("normal", n)
 	btn.add_theme_stylebox_override("hover", h)
 	btn.add_theme_stylebox_override("pressed", h)
-	btn.add_theme_color_override("font_color", TEXT_MAIN)
+	btn.add_theme_stylebox_override("focus", h)
+	btn.add_theme_color_override("font_color", UiThemeScript.TEXT_MAIN if is_on else UiThemeScript.TEXT_MUTED)
+	btn.icon = UiIconsScript.get_icon(icon_name, 22, UiThemeScript.GOLD_BRIGHT if is_on else Color("7b8594"))
+
+
+func _on_paste_name_pressed() -> void:
+	var raw := ""
+	if _browser_paster.is_valid():
+		var res = _browser_paster.call()
+		if res is String:
+			raw = res
+	elif DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD):
+		raw = DisplayServer.clipboard_get()
+	var cleaned := _clean_name(raw.left(24))
+	if not cleaned.is_empty():
+		player_name = cleaned
+		_sync_ui_from_state()
+		_commit_change()
 
 
 func _clean_name(value: String) -> String:
@@ -335,35 +464,57 @@ func _sync_ui_from_state() -> void:
 	if _mode_direct_btn == null:
 		return
 	_syncing = true
-	_style_btn(_mode_direct_btn, play_mode == "direct")
-	_style_btn(_mode_shared_btn, play_mode == "shared_screen")
-	_shared_group.visible = play_mode == "shared_screen"
-	_style_btn(_role_host_btn, shared_role == "host")
-	_style_btn(_role_ctrl_btn, shared_role == "controller")
-	_host_p1_check.button_pressed = host_plays_p1
-	_touch_opt.selected = maxi(0, ["auto", "on", "off"].find(touch_mode))
-	_shake_check.button_pressed = screen_shake
-	_low_flash_check.button_pressed = low_flash
-	_audio_check.button_pressed = audio_enabled
-	_route_opt.selected = clampi(route_mode, 0, 3)
+	var is_direct := play_mode == "direct"
+	UiThemeScript.style_btn(_mode_direct_btn, is_direct, false)
+	UiThemeScript.style_btn(_mode_shared_btn, not is_direct, false)
+	_mode_direct_icon.texture = UiIconsScript.get_icon("phone", 32, Color.WHITE if is_direct else UiThemeScript.TEXT_MUTED)
+	_mode_direct_lbl.add_theme_color_override("font_color", Color.WHITE if is_direct else UiThemeScript.TEXT_MUTED)
+	_mode_shared_icon.texture = UiIconsScript.get_icon("tv", 32, Color.WHITE if not is_direct else UiThemeScript.TEXT_MUTED)
+	_mode_shared_lbl.add_theme_color_override("font_color", Color.WHITE if not is_direct else UiThemeScript.TEXT_MUTED)
+
+	_shared_group.visible = not is_direct
+	UiThemeScript.style_btn(_role_host_btn, false, shared_role == "host")
+	UiThemeScript.style_btn(_role_ctrl_btn, false, shared_role == "controller")
+	_host_p1_btn.button_pressed = host_plays_p1
+	_style_toggle_tile(_host_p1_btn, host_plays_p1, "check" if host_plays_p1 else "close")
+
+	_style_toggle_tile(_audio_btn, audio_enabled, "sound_on" if audio_enabled else "sound_off")
+	_style_toggle_tile(_shake_btn, screen_shake, "shake")
+	_style_toggle_tile(_low_flash_btn, low_flash, "low_flash")
+
+	var touch_on := touch_mode != "off"
+	var t_bg := Color(0.24, 0.175, 0.085, 0.96) if touch_on else Color(0.105, 0.118, 0.135, 0.92)
+	var t_border := UiThemeScript.GOLD if touch_on else Color(0.45, 0.50, 0.56, 0.48)
+	var tn := UiThemeScript.panel_box(t_bg, t_border, 2 if touch_on else 1, 8, 8)
+	_touch_btn.add_theme_stylebox_override("normal", tn)
+	var th := tn.duplicate()
+	th.border_color = UiThemeScript.GOLD_BRIGHT
+	_touch_btn.add_theme_stylebox_override("hover", th)
+	_touch_btn.add_theme_stylebox_override("pressed", th)
+	var mode_label := "Auto" if touch_mode == "auto" else ("On" if touch_mode == "on" else "Off")
+	_touch_badge_lbl.text = mode_label
+	_touch_btn.tooltip_text = "Touch · %s" % mode_label
+
+	for rm in _route_buttons:
+		var rbtn: Button = _route_buttons[rm]
+		var r_active := int(rm) == route_mode
+		if r_active:
+			UiThemeScript.style_btn(rbtn, true, false)
+		else:
+			var flat := StyleBoxFlat.new()
+			flat.bg_color = Color(0, 0, 0, 0)
+			flat.set_corner_radius_all(6)
+			rbtn.add_theme_stylebox_override("normal", flat)
+			var fh := StyleBoxFlat.new()
+			fh.bg_color = Color(1, 1, 1, 0.08)
+			fh.set_corner_radius_all(6)
+			rbtn.add_theme_stylebox_override("hover", fh)
+			rbtn.add_theme_stylebox_override("pressed", fh)
+			rbtn.add_theme_color_override("font_color", UiThemeScript.TEXT_MUTED)
+
 	if _name_edit.text != player_name:
 		_name_edit.text = player_name
-	if _key_edit.text != _playtest_key:
-		_key_edit.text = _playtest_key
-	_update_key_status()
 	_syncing = false
-
-
-func _update_key_status() -> void:
-	if _key_status == null:
-		return
-	var len := _playtest_key.length()
-	if len == 0:
-		_key_status.text = "Optional for Solo. Required for Private Rooms (not saved)."
-	elif len < 8:
-		_key_status.text = "Key too short (%d/8 min chars)." % len
-	else:
-		_key_status.text = "Key ready in memory (%d chars · never written to disk)." % len
 
 
 func _commit_change() -> void:
@@ -385,26 +536,48 @@ func set_play_mode(new_mode: String, new_role: String = "host") -> void:
 
 
 func set_playtest_key(value: String) -> void:
-	# Memory-only; deliberately never calls save_settings().
+	# Memory-only; deliberately never calls save_settings() or persists.
 	_playtest_key = value.strip_edges().left(128)
-	if _key_edit != null:
-		_syncing = true
-		_key_edit.text = _playtest_key
-		_syncing = false
-		_update_key_status()
 
 
-func bind_browser_entries(binder: Callable) -> void:
+func bind_browser_entries(binder: Callable, paster: Callable = Callable()) -> void:
+	_browser_paster = paster
 	if not binder.is_valid():
 		return
 	if _name_edit != null:
 		binder.call(_name_edit, "Your player name", 24, false, Callable())
-	if _key_edit != null:
-		binder.call(_key_edit, "Private playtest key", 128, true, Callable())
 
 
 func get_playtest_key() -> String:
 	return _playtest_key
+
+
+func get_done_button() -> Button:
+	return _done_btn
+
+
+func get_audio_button() -> Button:
+	return _audio_btn
+
+
+func get_shake_button() -> Button:
+	return _shake_btn
+
+
+func get_low_flash_button() -> Button:
+	return _low_flash_btn
+
+
+func get_touch_button() -> Button:
+	return _touch_btn
+
+
+func get_route_button(rm: int) -> Button:
+	return _route_buttons.get(rm, null)
+
+
+func get_paste_name_button() -> Button:
+	return _paste_name_btn
 
 
 func get_settings() -> Dictionary:
@@ -505,7 +678,43 @@ func apply_responsive_layout(vp: Vector2) -> void:
 	if v.x <= 1.0 or v.y <= 1.0:
 		var root_vp := get_viewport()
 		v = root_vp.get_visible_rect().size if root_vp != null else Vector2(960, 540)
-	var w := clampf(v.x - 24.0, 260.0, 520.0)
-	var h := clampf(v.y - 24.0, 240.0, 620.0)
+	var w := clampf(v.x - 24.0, 268.0, 440.0)
+	var h := clampf(v.y - 24.0, 240.0, 460.0)
 	_sheet.size = Vector2(w, h)
 	_sheet.position = Vector2(floorf((v.x - w) * 0.5), floorf((v.y - h) * 0.5))
+
+
+func _forged_well(border: Color, bw: int, radius: int, pad: int) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = UiThemeScript.IRON_WELL
+	s.border_color = border
+	s.set_border_width_all(bw)
+	s.set_corner_radius_all(radius)
+	s.content_margin_left = pad
+	s.content_margin_right = pad
+	s.content_margin_top = pad
+	s.content_margin_bottom = pad
+	return s
+
+
+func _attach_corner_brackets(panel: Control) -> void:
+	var overlay := Control.new()
+	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	overlay.draw.connect(func():
+		var w := overlay.size.x
+		var h := overlay.size.y
+		var b := 12.0
+		var col := UiThemeScript.GOLD
+		overlay.draw_line(Vector2(2, 2), Vector2(b, 2), col, 2.5)
+		overlay.draw_line(Vector2(2, 2), Vector2(2, b), col, 2.5)
+		overlay.draw_line(Vector2(w - 2, 2), Vector2(w - b, 2), col, 2.5)
+		overlay.draw_line(Vector2(w - 2, 2), Vector2(w - 2, b), col, 2.5)
+		overlay.draw_line(Vector2(2, h - 2), Vector2(b, h - 2), col, 2.5)
+		overlay.draw_line(Vector2(2, h - 2), Vector2(2, h - b), col, 2.5)
+		overlay.draw_line(Vector2(w - 2, h - 2), Vector2(w - b, h - 2), col, 2.5)
+		overlay.draw_line(Vector2(w - 2, h - 2), Vector2(w - 2, h - b), col, 2.5)
+		for pt in [Vector2(7, 7), Vector2(w - 7, 7), Vector2(7, h - 7), Vector2(w - 7, h - 7)]:
+			overlay.draw_circle(pt, 2.0, col)
+	)
+	panel.add_child(overlay)

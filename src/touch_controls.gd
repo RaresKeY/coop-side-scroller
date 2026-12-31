@@ -1,7 +1,7 @@
 class_name TouchControls
 extends Control
 
-## Multi-touch virtual analog stick + oversized action buttons.
+## Multi-touch forged dark-obsidian & hammered-gold virtual analog stick + icon-only buttons.
 ## Enforces per-finger touch ownership through off-control drags, 16% radial
 ## dead zone, safe-area inset margins, modal/UI bleed prevention, and instant
 ## release on focus loss, visibility change, resize, rotation, or touch cancel.
@@ -9,17 +9,20 @@ extends Control
 signal input_changed(state: Dictionary)
 signal haptic_requested(duration_ms: int)
 
+const UiIconsScript := preload("res://src/ui/ui_icons.gd")
+
 const DEAD_ZONE := 0.16
 const FLAG_JUMP := 1 << 0
 const FLAG_MELEE := 1 << 1
 const FLAG_FIRE := 1 << 2
 const FLAG_PING := 1 << 5
 
-const EMBER_FILL := Color(0.08, 0.068, 0.062, 0.52)
-const EMBER_PRESSED := Color(0.847, 0.420, 0.157, 0.72)
-const GOLD_RING := Color(0.902, 0.722, 0.361, 0.62)
-const GOLD_BRIGHT := Color(0.98, 0.85, 0.52, 0.92)
-const TEXT_COLOR := Color("f3ead7")
+const IRON_WELL := Color(0.068, 0.058, 0.052, 0.78)
+const IRON_KNOB := Color(0.165, 0.148, 0.136, 0.96)
+const EMBER_PRESSED := Color(0.847, 0.420, 0.157, 0.78)
+const GOLD_RING := Color("b8914a")
+const GOLD_BRIGHT := Color("f7d98e")
+const GOLD_DARK := Color("4f3c1e")
 
 var mode := "auto" # "auto" | "on" | "off"
 var force_touch := false
@@ -35,12 +38,12 @@ var stick_knob_radius := 24.0
 var stick_touch_id := -1
 var stick_vec := Vector2.ZERO
 
-# Array of {id, label, center, radius, flag, accent, pressed}
+# Array of {id, label, icon_name, icon_tint, center, radius, flag, accent, pressed}
 var buttons: Array = []
 var button_touch_owners: Dictionary = {} # touch_index (int) -> button_id (String)
 var _button_held: Dictionary = {} # button_id (String) -> int count
+var _button_icons: Dictionary = {} # button_id (String) -> Texture2D
 var _mouse_active_id := -999
-var _emulate_pointer_for_touch := false
 var _last_emitted_sig := ""
 
 
@@ -49,9 +52,24 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	resized.connect(_on_resized)
 	visibility_changed.connect(_on_visibility_changed)
+	_ensure_button_icons()
 	_detect_initial_touch_capability()
 	_layout_controls()
 	_update_effective_visibility()
+
+
+func _ensure_button_icons() -> void:
+	if not _button_icons.is_empty():
+		return
+	_button_icons["jump"] = UiIconsScript.get_icon("jump", 32, Color("f7d98e"))
+	_button_icons["melee"] = UiIconsScript.get_icon("melee", 32, Color("dde4ee"))
+	_button_icons["fire"] = UiIconsScript.get_icon("fire", 32, Color("ffa040"))
+	_button_icons["ping"] = UiIconsScript.get_icon("ping", 32, Color("68d8f0"))
+
+
+func get_button_icon(button_id: String) -> Texture2D:
+	_ensure_button_icons()
+	return _button_icons.get(button_id, null)
 
 
 func _detect_initial_touch_capability() -> void:
@@ -164,6 +182,7 @@ func _notification(what: int) -> void:
 
 
 func _layout_controls() -> void:
+	_ensure_button_icons()
 	var vp := size
 	if vp.x <= 1.0 or vp.y <= 1.0:
 		var root_vp := get_viewport()
@@ -191,7 +210,7 @@ func _layout_controls() -> void:
 	# Action button radii stay well above the 44x44 logical touch target minimum.
 	var primary_r := 36.0 if controller_layout else (30.0 if compact else 32.0)
 	var secondary_r := 30.0 if controller_layout else (25.0 if compact else 27.0)
-	var ping_r := 25.0 if controller_layout else 23.0
+	var ping_r := 26.0 if controller_layout else 23.0
 	if not is_portrait and vp.y < 420.0:
 		primary_r = minf(primary_r, 32.0)
 		secondary_r = minf(secondary_r, 27.0)
@@ -207,6 +226,16 @@ func _layout_controls() -> void:
 	var fire_pos := Vector2(right_edge - primary_r - 8.0, jump_pos.y - primary_r - gap - secondary_r)
 	var ping_pos := Vector2(melee_pos.x - 6.0, fire_pos.y - 2.0)
 
+	# In controller layout arrange buttons in a balanced diamond pad like the reference.
+	if controller_layout:
+		var cluster_cx := right_edge - primary_r - secondary_r - gap
+		var cluster_cy := bottom_edge - primary_r - secondary_r - gap * 0.6
+		var span := primary_r + secondary_r * 0.55 + gap * 0.45
+		jump_pos = Vector2(cluster_cx, cluster_cy - span)
+		melee_pos = Vector2(cluster_cx - span, cluster_cy)
+		fire_pos = Vector2(cluster_cx + span, cluster_cy)
+		ping_pos = Vector2(cluster_cx, cluster_cy + span)
+
 	# Prevent left/right clusters from ever overlapping on ultra-narrow screens.
 	var min_right_x := stick_center.x + stick_radius + secondary_r + 12.0
 	if melee_pos.x < min_right_x:
@@ -220,9 +249,9 @@ func _layout_controls() -> void:
 
 	buttons = [
 		{"id": "jump", "label": "JUMP", "center": jump_pos, "radius": primary_r, "flag": FLAG_JUMP, "accent": Color("e6b85c")},
-		{"id": "melee", "label": "ATK", "center": melee_pos, "radius": secondary_r, "flag": FLAG_MELEE, "accent": Color("e07b5a")},
-		{"id": "fire", "label": "FIRE", "center": fire_pos, "radius": secondary_r, "flag": FLAG_FIRE, "accent": Color("d86b28")},
-		{"id": "ping", "label": "PING", "center": ping_pos, "radius": ping_r, "flag": FLAG_PING, "accent": Color("68c4d8")},
+		{"id": "melee", "label": "ATK", "center": melee_pos, "radius": secondary_r, "flag": FLAG_MELEE, "accent": Color("c4cedb")},
+		{"id": "fire", "label": "FIRE", "center": fire_pos, "radius": secondary_r, "flag": FLAG_FIRE, "accent": Color("ef8628")},
+		{"id": "ping", "label": "PING", "center": ping_pos, "radius": ping_r, "flag": FLAG_PING, "accent": Color("5ccce6")},
 	]
 
 
@@ -237,7 +266,6 @@ func _unhandled_input(event: InputEvent) -> void:
 			if _try_begin_touch(touch.index, touch.position):
 				get_viewport().set_input_as_handled()
 	elif event is InputEventMouseButton and event.device != InputEvent.DEVICE_ID_EMULATION:
-		# Support mouse drag testing on desktop when ?touch=1 or Mode=On is enabled.
 		var mb: InputEventMouseButton = event
 		if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed and (force_touch or mode == "on"):
 			if _try_begin_touch(_mouse_active_id, mb.position):
@@ -298,7 +326,6 @@ func _owns_touch(index: int) -> bool:
 func _try_begin_touch(index: int, pos: Vector2) -> bool:
 	if _owns_touch(index):
 		return false
-	# Check action buttons first (with generous hit tolerance).
 	for btn in buttons:
 		var center: Vector2 = btn["center"]
 		var hit_r := float(btn["radius"]) * 1.18
@@ -310,7 +337,6 @@ func _try_begin_touch(index: int, pos: Vector2) -> bool:
 			_emit_if_changed()
 			queue_redraw()
 			return true
-	# Stick claims touches inside an expanded pad zone around its anchor.
 	var stick_hit_r := stick_radius * 1.65
 	if stick_touch_id < 0 and pos.distance_to(stick_center) <= stick_hit_r:
 		stick_touch_id = index
@@ -328,7 +354,6 @@ func _move_touch(index: int, pos: Vector2) -> void:
 		_update_stick_from_pos(pos)
 		_emit_if_changed()
 		queue_redraw()
-	# Buttons stay latched to their owning finger even if the finger drifts off.
 
 
 func _end_touch(index: int, _canceled: bool) -> void:
@@ -429,41 +454,71 @@ func _pulse_haptic(duration_ms: int) -> void:
 func _draw() -> void:
 	if not visible:
 		return
+	_ensure_button_icons()
 	var alpha_scale := 0.35 if blocked else 1.0
-	var font := get_theme_default_font()
+	var active_stick := stick_touch_id >= 0
 
-	# Virtual analog stick base + dead-zone indicator + movable knob
-	var base_fill := EMBER_FILL
-	base_fill.a *= alpha_scale
-	var base_ring := GOLD_RING
-	base_ring.a *= alpha_scale
-	draw_circle(stick_origin, stick_radius, base_fill)
-	draw_arc(stick_origin, stick_radius, 0.0, TAU, 40, base_ring, 2.5, true)
-	draw_arc(stick_origin, stick_radius * DEAD_ZONE, 0.0, TAU, 24, Color(0.9, 0.72, 0.36, 0.25 * alpha_scale), 1.5, true)
-	var knob_pos := stick_origin + stick_vec * stick_radius * 0.72
-	var knob_col := GOLD_BRIGHT if stick_touch_id >= 0 else Color(0.90, 0.72, 0.36, 0.55)
-	knob_col.a *= alpha_scale
-	draw_circle(knob_pos, stick_knob_radius, Color(0.14, 0.11, 0.09, 0.78 * alpha_scale))
-	draw_arc(knob_pos, stick_knob_radius, 0.0, TAU, 28, knob_col, 2.5, true)
-	draw_circle(knob_pos, 5.0, knob_col)
+	# Forged dark-obsidian & hammered-gold double-ring analog thumbstick
+	var shadow_col := Color(0, 0, 0, 0.50 * alpha_scale)
+	draw_circle(stick_origin + Vector2(0, 3), stick_radius + 4.0, shadow_col)
+	draw_circle(stick_origin, stick_radius + 2.0, Color(0.055, 0.048, 0.042, 0.86 * alpha_scale))
+	draw_circle(stick_origin, stick_radius - 3.0, Color(IRON_WELL.r, IRON_WELL.g, IRON_WELL.b, (0.90 if controller_layout else 0.72) * alpha_scale))
 
-	# Action buttons
+	var outer_gold := GOLD_BRIGHT if active_stick else GOLD_RING
+	outer_gold.a *= alpha_scale
+	draw_arc(stick_origin, stick_radius + 1.0, 0.0, TAU, 48, Color(GOLD_DARK.r, GOLD_DARK.g, GOLD_DARK.b, 0.90 * alpha_scale), 4.5, true)
+	draw_arc(stick_origin, stick_radius, 0.0, TAU, 48, outer_gold, 2.4, true)
+	draw_arc(stick_origin, stick_radius - 5.5, 0.0, TAU, 44, Color(outer_gold.r, outer_gold.g, outer_gold.b, 0.42 * alpha_scale), 1.4, true)
+	draw_arc(stick_origin, stick_radius * DEAD_ZONE, 0.0, TAU, 24, Color(outer_gold.r, outer_gold.g, outer_gold.b, 0.22 * alpha_scale), 1.2, true)
+
+	# 4 cardinal brass triangle ticks (N, E, S, W)
+	for i in 4:
+		var ang := float(i) * PI * 0.5
+		var dir := Vector2(cos(ang), sin(ang))
+		var perp := Vector2(-dir.y, dir.x)
+		var tip := stick_origin + dir * (stick_radius + 7.0)
+		var base_c := stick_origin + dir * (stick_radius - 1.5)
+		var tri := PackedVector2Array([tip, base_c + perp * 4.5, base_c - perp * 4.5])
+		draw_colored_polygon(tri, outer_gold)
+
+	# Movable forged dome thumbstick knob
+	var knob_pos := stick_origin + stick_vec * stick_radius * 0.68
+	draw_circle(knob_pos + Vector2(0, 2.5), stick_knob_radius + 2.0, Color(0, 0, 0, 0.48 * alpha_scale))
+	var knob_fill := IRON_KNOB
+	knob_fill.a *= alpha_scale
+	draw_circle(knob_pos, stick_knob_radius, knob_fill)
+	draw_circle(knob_pos, stick_knob_radius * 0.72, Color(0.22, 0.20, 0.18, 0.85 * alpha_scale))
+	draw_arc(knob_pos, stick_knob_radius, 0.0, TAU, 32, Color(0.42, 0.36, 0.28, 0.85 * alpha_scale), 2.0, true)
+	var knob_rim := outer_gold
+	draw_arc(knob_pos, stick_knob_radius - 2.0, 0.0, TAU, 32, knob_rim if active_stick else Color(knob_rim.r, knob_rim.g, knob_rim.b, 0.55 * alpha_scale), 2.0 if active_stick else 1.4, true)
+	# Subtle top metallic sheen + center brass dimple
+	draw_arc(knob_pos, stick_knob_radius * 0.50, -PI * 0.82, -PI * 0.18, 16, Color(1, 1, 1, 0.18 * alpha_scale), 2.0, true)
+	draw_circle(knob_pos, 3.2, Color(knob_rim.r, knob_rim.g, knob_rim.b, 0.45 * alpha_scale))
+
+	# Forged double-ring icon-only circular action buttons
 	for btn in buttons:
 		var bid := str(btn["id"])
 		var center: Vector2 = btn["center"]
 		var r := float(btn["radius"])
 		var is_down := int(_button_held.get(bid, 0)) > 0
 		var accent: Color = btn["accent"]
-		var fill := EMBER_PRESSED if is_down else EMBER_FILL
-		fill.a *= alpha_scale
-		var rim := accent if is_down else Color(accent.r, accent.g, accent.b, 0.65)
-		rim.a *= alpha_scale
-		draw_circle(center, r, fill)
-		draw_arc(center, r, 0.0, TAU, 32, rim, 3.0 if is_down else 2.0, true)
-		if font != null:
-			var label := str(btn["label"])
-			var fsize := clampi(int(r * 0.38), 11, 15)
-			var text_size := font.get_string_size(label, HORIZONTAL_ALIGNMENT_CENTER, -1, fsize)
-			var tcol := TEXT_COLOR
-			tcol.a *= alpha_scale
-			draw_string(font, center + Vector2(-text_size.x * 0.5, fsize * 0.36), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, tcol)
+
+		draw_circle(center + Vector2(0, 3), r + 3.0, Color(0, 0, 0, 0.50 * alpha_scale))
+		var well_fill := Color(accent.r * 0.65, accent.g * 0.45, accent.b * 0.25, 0.90) if is_down else IRON_WELL
+		if bid == "fire" and is_down:
+			well_fill = EMBER_PRESSED
+		well_fill.a *= alpha_scale
+		draw_circle(center, r, well_fill)
+
+		var outer_ring := accent.lightened(0.22) if is_down else Color(GOLD_RING.r, GOLD_RING.g, GOLD_RING.b, 0.88)
+		outer_ring.a *= alpha_scale
+		draw_arc(center, r + 1.0, 0.0, TAU, 36, Color(GOLD_DARK.r, GOLD_DARK.g, GOLD_DARK.b, 0.92 * alpha_scale), 4.2, true)
+		draw_arc(center, r, 0.0, TAU, 36, outer_ring, 2.6 if is_down else 2.1, true)
+		draw_arc(center, r - 4.0, 0.0, TAU, 32, Color(accent.r, accent.g, accent.b, (0.85 if is_down else 0.42) * alpha_scale), 1.5, true)
+
+		var tex: Texture2D = _button_icons.get(bid, null)
+		if tex != null:
+			var icon_sz := clampf(r * 1.12, 26.0, 42.0)
+			var dst := Rect2(center - Vector2(icon_sz, icon_sz) * 0.5, Vector2(icon_sz, icon_sz))
+			var mod := Color(1.0, 1.0, 1.0, alpha_scale)
+			draw_texture_rect(tex, dst, false, mod)

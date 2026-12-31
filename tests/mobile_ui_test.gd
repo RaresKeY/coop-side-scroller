@@ -174,6 +174,9 @@ func _test_touch_controls() -> void:
 	var old_x := tc.stick_center.x
 	tc.apply_safe_area({"left": 44.0, "right": 34.0, "top": 12.0, "bottom": 21.0})
 	check(tc.stick_center.x > old_x + 30.0, "Safe-area inset shifts stick clear of notch")
+	# Icon-only button textures present for all 4 forged controls
+	for bid in ["jump", "melee", "fire", "ping"]:
+		check(tc.get_button_icon(bid) != null, "TouchControls caches icon texture for '%s'" % bid)
 	tc.queue_free()
 
 
@@ -187,12 +190,26 @@ func _test_arsenal_drawer() -> void:
 	drawer.weapon_selected.connect(func(wid: int): picked.append(wid))
 	drawer.open_drawer(0)
 	check(drawer.visible, "ArsenalDrawer opens")
+	check(drawer.get_grid_columns() == 3, "ArsenalDrawer uses 3 columns on desktop >= 720px")
+	var close_btn: Button = drawer.get_close_button()
+	check(close_btn != null and close_btn.text.is_empty() and close_btn.icon != null, "ArsenalDrawer close button is icon-only with texture")
 	for wid in [0, 29, 59]:
 		var btn: Button = drawer.get_weapon_button(wid)
 		check(btn != null, "ArsenalDrawer card exists for weapon #%02d" % wid)
 		if btn != null:
+			var emb := btn.get_meta("emblem_icon", null) as TextureRect
+			check(emb != null and emb.texture != null, "Weapon card #%02d displays emblem icon texture" % wid)
 			btn.pressed.emit()
 	check(picked == [0, 29, 59], "ArsenalDrawer emits weapon_selected for 0, 29, 59 (got %s)" % str(picked))
+	# Equipped star badge moves to last selected card (#59)
+	var b0: Button = drawer.get_card_button(0)
+	var b59: Button = drawer.get_card_button(59)
+	check(b0 != null and not (b0.get_meta("star_badge") as Control).visible, "Unequipped card #00 hides gold star badge")
+	check(b59 != null and (b59.get_meta("star_badge") as Control).visible, "Equipped card #59 shows gold star badge")
+	# Responsive 2-column layout on mobile portrait
+	drawer.size = Vector2(390, 844)
+	drawer._apply_layout()
+	check(drawer.get_grid_columns() == 2, "ArsenalDrawer uses 2 columns on mobile portrait")
 	var filter_id := str(drawer._categories[1]["id"]) if drawer._categories.size() > 1 else "homing"
 	drawer.set_category_filter(filter_id)
 	var filtered_count := drawer.get_visible_weapon_count()
@@ -208,6 +225,42 @@ func _test_settings_and_secret_hygiene() -> void:
 	root.add_child(sp)
 	await process_frame
 	check(sp.play_mode == "direct", "Default play mode is 'direct'")
+	# Icon-only Done & Paste buttons
+	var done_btn: Button = sp.get_done_button()
+	check(done_btn != null and done_btn.text.is_empty() and done_btn.icon != null, "Settings Done button is icon-only with check texture")
+	var paste_btn: Button = sp.get_paste_name_button()
+	check(paste_btn != null and paste_btn.text.is_empty() and paste_btn.icon != null, "Settings Paste button is icon-only with texture")
+	# 2x2 icon toggle tiles + Touch cycling Auto -> On -> Off -> Auto
+	check(sp.get_audio_button() != null and sp.get_audio_button().icon != null, "Audio tile has icon texture")
+	check(sp.get_shake_button() != null and sp.get_shake_button().icon != null, "Shake tile has icon texture")
+	check(sp.get_low_flash_button() != null and sp.get_low_flash_button().icon != null, "Low Flash tile has icon texture")
+	check(sp.touch_mode == "auto", "Touch mode defaults to 'auto'")
+	sp.get_touch_button().pressed.emit()
+	check(sp.touch_mode == "on", "Touch tile tap 1 cycles auto -> on")
+	sp.get_touch_button().pressed.emit()
+	check(sp.touch_mode == "off", "Touch tile tap 2 cycles on -> off")
+	sp.get_touch_button().pressed.emit()
+	check(sp.touch_mode == "auto", "Touch tile tap 3 cycles off -> auto")
+	sp.get_audio_button().pressed.emit()
+	check(not sp.audio_enabled, "Audio tile toggles audio_enabled off")
+	sp.get_shake_button().pressed.emit()
+	check(not sp.screen_shake, "Shake tile toggles screen_shake off")
+	sp.get_low_flash_button().pressed.emit()
+	check(sp.low_flash, "Low Flash tile toggles low_flash on")
+	# Segmented route pills
+	var tls_btn: Button = sp.get_route_button(3)
+	check(tls_btn != null, "Route pill for TLS (3) exists")
+	if tls_btn != null:
+		tls_btn.pressed.emit()
+		check(sp.route_mode == 3, "Route pill updates route_mode to 3 (TLS)")
+	# bind_browser_entries supports 1-arg and 2-arg (with paster)
+	var bound_edits: Array = []
+	sp.bind_browser_entries(func(edit, _ph, _ml, _sec, _cb): bound_edits.append(edit))
+	check(bound_edits.size() == 1, "SettingsPanel binds only player name edit (key gate handles secret key)")
+	sp.bind_browser_entries(func(_e, _ph, _ml, _sec, _cb): pass, func() -> String: return "EmberPal")
+	sp.get_paste_name_button().pressed.emit()
+	check(sp.player_name == "EmberPal", "1-tap Paste icon button applies pasted name from browser paster")
+	# Memory-only playtest key contract & zero persistence
 	sp.set_playtest_key("ember-secret-test-key-99")
 	check(sp.get_playtest_key() == "ember-secret-test-key-99", "Playtest key held in memory")
 	sp.set_play_mode("shared_screen", "host")
@@ -287,6 +340,22 @@ func _test_game_ui_modes_and_layouts() -> void:
 	check(ui.is_world_render_suppressed(), "Phone Controller requests skipping 2D world rendering")
 	check(ui.get_controller_mode().visible, "Phone Controller gamepad view visible")
 	check(not ui.get_hud_overlay().visible, "Desktop HUD hidden in Phone Controller mode")
+	# Verify icon-only HUD & Controller controls + portrait textures loaded
+	var hud: Control = ui.get_hud_overlay()
+	check(hud.call("get_portrait_texture", 0) != null, "HUD loads CraftPix/fallback hero portrait texture")
+	check(hud.call("get_stage_icon_texture") != null, "HUD loads stage biome icon texture")
+	check(hud.call("get_weapon_icon_texture") != null, "HUD loads weapon emblem icon texture")
+	var hud_chat: Button = hud.call("get_chat_button")
+	var hud_menu: Button = hud.call("get_menu_button")
+	var hud_ars: Button = hud.call("get_arsenal_button")
+	check(hud_chat != null and hud_chat.text.is_empty() and hud_chat.icon != null, "HUD Chat button is icon-only with texture")
+	check(hud_menu != null and hud_menu.text.is_empty() and hud_menu.icon != null, "HUD Menu button is icon-only with texture")
+	check(hud_ars != null and hud_ars.text.is_empty() and hud_ars.icon != null, "HUD Arsenal button is icon-only with texture")
+	var ctrl: Control = ui.get_controller_mode()
+	check(ctrl.call("get_portrait_texture") != null, "ControllerMode loads hero portrait texture")
+	for getter in ["get_chat_button", "get_menu_button", "get_arsenal_button", "get_ping_button"]:
+		var cb: Button = ctrl.call(getter)
+		check(cb != null and cb.text.is_empty() and cb.icon != null, "ControllerMode %s is icon-only with texture" % getter)
 	ui.queue_free()
 
 
