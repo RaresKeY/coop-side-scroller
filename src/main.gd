@@ -67,7 +67,9 @@ var _low_flash := false
 var _shake_enabled := true
 var _world_preview_age := 0.0
 var _hud_tick := 0
-var _browser_entry_callbacks: Dictionary = {}
+var _native_entries: Dictionary = {} # instance_id -> entry config + JS callbacks
+var _active_native_id := 0
+var _clipboard_read_cb = null
 
 
 class EdgeWarningsOverlay extends Control:
@@ -160,7 +162,7 @@ func _ready() -> void:
 	game_ui.ping_requested.connect(func(): _pending_ping = true)
 	ui_layer.add_child(game_ui)
 	game_ui.set_weapons(_weapons_list)
-	game_ui.bind_browser_entries(bind_browser_entry)
+	game_ui.bind_browser_entries(bind_browser_entry, paste_into_entry)
 
 	chat = PlayerChatScript.new()
 	chat.name = "PlayerChat"
@@ -171,7 +173,9 @@ func _ready() -> void:
 	)
 	add_child(chat)
 	chat.setup(self, ui_layer)
+	chat.bind_browser_entry(bind_browser_entry)
 	chat.set_collapsed(true)
+	_register_web_paste_fallback()
 
 	_apply_settings(game_ui.get_settings())
 	_init_core(1, 1, _stage_index)
@@ -190,37 +194,209 @@ func _ready() -> void:
 func bind_browser_entry(edit: LineEdit, title: String, limit: int = 128, secret: bool = false, on_commit: Callable = Callable()) -> void:
 	if not OS.has_feature("web") or edit == null:
 		return
-	var open_dialog := func():
-		var cb_iface = JavaScriptBridge.get_interface("EmberClipboard")
-		if cb_iface == null:
-			return
-		var key_id := edit.get_instance_id()
-		var js_cb = JavaScriptBridge.create_callback(func(args):
-			_browser_entry_callbacks.erase(key_id)
-			if args.size() == 0:
-				return
-			var val := str(args[0]).strip_edges()
-			if val.is_empty():
-				return
-			edit.text = val.left(limit)
-			edit.text_changed.emit(edit.text)
-			if on_commit.is_valid():
-				on_commit.call(edit.text)
-		)
-		_browser_entry_callbacks[key_id] = js_cb
-		cb_iface.paste(title, js_cb, edit.text, limit, secret)
+	var key_id: int = edit.get_instance_id()
+	if _native_entries.has(key_id):
+		return
+	var entry: Dictionary = {
+		"edit": edit,
+		"title": title,
+		"limit": limit,
+		"secret": secret,
+		"on_commit": on_commit,
+		"mounted": false,
+		"on_input_cb": null,
+		"on_submit_cb": null,
+		"on_blur_cb": null,
+	}
+	_native_entries[key_id] = entry
+	edit.focus_entered.connect(func(): _mount_native_entry(key_id))
 	edit.gui_input.connect(func(event: InputEvent):
-		var trigger := false
+		var trigger: bool = false
 		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 			trigger = true
 		elif event is InputEventScreenTouch and event.pressed:
 			trigger = true
-		elif event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]:
-			trigger = true
 		if trigger:
-			edit.accept_event()
-			open_dialog.call()
+			_mount_native_entry(key_id)
 	)
+	edit.visibility_changed.connect(func():
+		if not is_instance_valid(edit) or not edit.is_visible_in_tree():
+			_unmount_native_entry(key_id)
+	)
+	edit.tree_exiting.connect(func():
+		_unmount_native_entry(key_id)
+		_native_entries.erase(key_id)
+	)
+
+
+func _mount_native_entry(key_id: int) -> void:
+	if not OS.has_feature("web") or not _native_entries.has(key_id):
+		return
+	var native_iface = JavaScriptBridge.get_interface("EmberNativeInput")
+	if native_iface == null:
+		return
+	var entry: Dictionary = _native_entries[key_id]
+	var edit: LineEdit = entry["edit"] as LineEdit
+	if not is_instance_valid(edit) or not edit.is_visible_in_tree():
+		return
+	var rect: Rect2 = edit.get_global_rect()
+	var vp: Vector2 = get_viewport().get_visible_rect().size
+	if rect.size.x <= 0.0 or rect.size.y <= 0.0 or vp.x <= 0.0 or vp.y <= 0.0:
+		return
+	var limit: int = int(entry["limit"])
+	var on_commit: Callable = entry["on_commit"] as Callable
+	if entry["on_input_cb"] == null:
+		entry["on_input_cb"] = JavaScriptBridge.create_callback(func(args):
+			if args.size() == 0 or not is_instance_valid(edit):
+				return
+			var val: String = str(args[0]).left(limit)
+			if edit.text != val:
+				edit.text = val
+				edit.text_changed.emit(edit.text)
+		)
+	if entry["on_submit_cb"] == null:
+		entry["on_submit_cb"] = JavaScriptBridge.create_callback(func(args):
+			entry["mounted"] = false
+			if _active_native_id == key_id:
+				_active_native_id = 0
+			if not is_instance_valid(edit):
+				return
+			var val: String = (str(args[0]) if args.size() > 0 else edit.text).left(limit)
+			edit.text = val
+			edit.text_changed.emit(edit.text)
+			if on_commit.is_valid():
+				on_commit.call(val)
+			else:
+				edit.text_submitted.emit(val)
+		)
+	if entry["on_blur_cb"] == null:
+		entry["on_blur_cb"] = JavaScriptBridge.create_callback(func(args):
+			entry["mounted"] = false
+			if _active_native_id == key_id:
+				_active_native_id = 0
+			if args.size() > 0 and is_instance_valid(edit):
+				var val: String = str(args[0]).left(limit)
+				if edit.text != val:
+					edit.text = val
+					edit.text_changed.emit(edit.text)
+		)
+	# Unmount any previously active field before mounting the new one.
+	if _active_native_id != 0 and _active_native_id != key_id:
+		_unmount_native_entry(_active_native_id)
+	var ph: String = edit.placeholder_text if not edit.placeholder_text.is_empty() else str(entry["title"])
+	entry["mounted"] = true
+	_active_native_id = key_id
+	native_iface.mount(
+		str(key_id),
+		rect.position.x, rect.position.y, rect.size.x, rect.size.y,
+		vp.x, vp.y,
+		edit.text, ph, limit, bool(entry["secret"]),
+		entry["on_input_cb"], entry["on_submit_cb"], entry["on_blur_cb"]
+	)
+
+
+func _unmount_native_entry(key_id: int) -> void:
+	if not _native_entries.has(key_id):
+		return
+	var entry: Dictionary = _native_entries[key_id]
+	if bool(entry.get("mounted", false)):
+		entry["mounted"] = false
+		if OS.has_feature("web"):
+			var native_iface = JavaScriptBridge.get_interface("EmberNativeInput")
+			if native_iface != null:
+				native_iface.unmount(str(key_id))
+	if _active_native_id == key_id:
+		_active_native_id = 0
+
+
+func _unmount_all_native_entries() -> void:
+	for key_id in _native_entries.keys():
+		var entry: Dictionary = _native_entries[key_id]
+		entry["mounted"] = false
+	_active_native_id = 0
+	if OS.has_feature("web"):
+		var native_iface = JavaScriptBridge.get_interface("EmberNativeInput")
+		if native_iface != null:
+			native_iface.unmountAll()
+
+
+func _register_web_paste_fallback() -> void:
+	if not OS.has_feature("web"):
+		return
+	var native_iface = JavaScriptBridge.get_interface("EmberNativeInput")
+	if native_iface == null:
+		return
+	_clipboard_read_cb = JavaScriptBridge.create_callback(func(args):
+		if args.size() == 0 or _active_native_id == 0:
+			return
+		var txt: String = str(args[0]).strip_edges()
+		if txt.is_empty() or not _native_entries.has(_active_native_id):
+			return
+		var entry: Dictionary = _native_entries[_active_native_id]
+		var edit: LineEdit = entry["edit"] as LineEdit
+		if is_instance_valid(edit) and edit.is_visible_in_tree():
+			var lim: int = int(entry["limit"])
+			edit.text = txt.left(lim)
+			edit.text_changed.emit(edit.text)
+			native_iface.setValue(str(_active_native_id), edit.text)
+	)
+	native_iface.setPasteFallback(_clipboard_read_cb)
+
+
+func paste_into_entry(edit: LineEdit, limit: int = 128, on_commit: Callable = Callable()) -> void:
+	if edit == null:
+		return
+	var key_id: int = edit.get_instance_id()
+	if not OS.has_feature("web"):
+		var desktop_txt: String = DisplayServer.clipboard_get().strip_edges()
+		if desktop_txt.is_empty():
+			edit.grab_focus()
+			return
+		edit.text = desktop_txt.left(limit)
+		edit.text_changed.emit(edit.text)
+		if on_commit.is_valid():
+			on_commit.call(edit.text)
+		return
+	var native_iface = JavaScriptBridge.get_interface("EmberNativeInput")
+	if native_iface == null:
+		edit.grab_focus()
+		return
+	_clipboard_read_cb = JavaScriptBridge.create_callback(func(args):
+		if not is_instance_valid(edit):
+			return
+		var txt: String = (str(args[0]) if args.size() > 0 else "").strip_edges()
+		if txt.is_empty():
+			# Zero-popup fallback: mount inline native <input> so Ctrl+V / long-press Paste works.
+			_mount_native_entry(key_id)
+			return
+		edit.text = txt.left(limit)
+		edit.text_changed.emit(edit.text)
+		if _native_entries.has(key_id) and bool(_native_entries[key_id].get("mounted", false)):
+			native_iface.setValue(str(key_id), edit.text)
+		if on_commit.is_valid():
+			on_commit.call(edit.text)
+	)
+	native_iface.readClipboard(_clipboard_read_cb)
+
+
+func _process(_delta: float) -> void:
+	if not OS.has_feature("web") or _active_native_id == 0:
+		return
+	var native_iface = JavaScriptBridge.get_interface("EmberNativeInput")
+	if native_iface == null:
+		return
+	if not _native_entries.has(_active_native_id):
+		_unmount_all_native_entries()
+		return
+	var entry: Dictionary = _native_entries[_active_native_id]
+	var edit: LineEdit = entry["edit"] as LineEdit
+	if not is_instance_valid(edit) or not edit.is_visible_in_tree():
+		_unmount_native_entry(_active_native_id)
+		return
+	var rect: Rect2 = edit.get_global_rect()
+	var vp: Vector2 = get_viewport().get_visible_rect().size
+	if rect.size.x > 0.0 and rect.size.y > 0.0 and vp.x > 0.0 and vp.y > 0.0:
+		native_iface.sync(str(_active_native_id), rect.position.x, rect.position.y, rect.size.x, rect.size.y, vp.x, vp.y)
 
 
 func _init_core(role: int, slot: int, stage_idx: int) -> void:
@@ -309,7 +485,7 @@ func _map_stage_for_renderer(info: Dictionary) -> Dictionary:
 func _map_enemy_for_view(e: Dictionary) -> Dictionary:
 	var fsm := clampi(int(e.get("fsm", 0)), 0, FSM_TO_CLIP.size() - 1)
 	var hurt_ticks := int(e.get("hurt_ticks", 0))
-	var out := e.duplicate()
+	var out: Dictionary = e.duplicate()
 	out["fsm"] = fsm
 	out["hurt_ticks"] = hurt_ticks
 	out["max_poise"] = e.get("poise_max", 0)

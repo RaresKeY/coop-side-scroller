@@ -1,10 +1,10 @@
 class_name GameUI
 extends Control
 
-## Top-level mobile-first dark-ember-and-gold UI coordinator for Ember Bridge.
-## Default play mode is "direct" (no supporting screen required).
-## Supports "shared_screen" with "host" (full game + QR banner) and
-## "controller" (low-battery 60 Hz phone gamepad; skips 2D world rendering).
+## Top-level mobile-first forged obsidian & hammered-gold UI coordinator.
+## Title screen matches the Ember Bridge reference: crest header, mode chip,
+## icon-only settings gear, 4 CraftPix hero portrait cards, 2x2 biome stage tiles,
+## and PLAY / ROOMS CTAs.
 
 signal play_mode_changed(play_mode: String, shared_role: String)
 signal solo_requested(stage_index: int, hero_class: int)
@@ -22,27 +22,21 @@ const SettingsPanelScript := preload("res://src/ui/settings_panel.gd")
 const LobbyPanelScript := preload("res://src/ui/lobby_panel.gd")
 const HudOverlayScript := preload("res://src/ui/hud_overlay.gd")
 const ControllerModeScript := preload("res://src/controller_mode.gd")
+const UiIconsScript := preload("res://src/ui/ui_icons.gd")
+const UiThemeScript := preload("res://src/ui/ui_theme.gd")
 
-const BG_DARK := Color(0.055, 0.050, 0.048, 0.90)
-const SURFACE := Color(0.105, 0.090, 0.080, 0.94)
-const GOLD := Color("e6b85c")
-const GOLD_DIM := Color(0.902, 0.722, 0.361, 0.32)
-const EMBER := Color("d86b28")
-const TEXT_MAIN := Color("f3ead7")
-const TEXT_MUTED := Color("b8aa92")
-
-const HEROES := [
-	{"id": 0, "name": "Knight", "role": "Vanguard", "color": Color("e8b954")},
-	{"id": 1, "name": "Mage", "role": "Arcanist", "color": Color("68c4d8")},
-	{"id": 2, "name": "Rogue", "role": "Skirmisher", "color": Color("e07b5a")},
-	{"id": 3, "name": "Saber", "role": "Duelist", "color": Color("8cd47e")},
+const HEROES: Array[Dictionary] = [
+	{"id": 0, "name": "Knight", "color": Color("e8b954")},
+	{"id": 1, "name": "Mage", "color": Color("68c4d8")},
+	{"id": 2, "name": "Rogue", "color": Color("e07b5a")},
+	{"id": 3, "name": "Saber", "color": Color("8cd47e")},
 ]
 
-const STAGES := [
-	{"id": 0, "name": "Verdant Ruins"},
-	{"id": 1, "name": "Mountain Pass"},
-	{"id": 2, "name": "Catacomb Depths"},
-	{"id": 3, "name": "Ember Citadel"},
+const STAGES: Array[Dictionary] = [
+	{"id": 0, "name": "Verdant Ruins", "icon": "stage_0", "tint": Color("8cd47e")},
+	{"id": 1, "name": "Mountain Pass", "icon": "stage_1", "tint": Color("e6c88a")},
+	{"id": 2, "name": "Catacomb Depths", "icon": "stage_2", "tint": Color("e2d8c3")},
+	{"id": 3, "name": "Ember Citadel", "icon": "stage_3", "tint": Color("f08a38")},
 ]
 
 var touch_controls: Control
@@ -66,12 +60,49 @@ var _title_layer: Control
 var _title_card: PanelContainer
 var _title_col: VBoxContainer
 var _hero_grid: GridContainer
+var _mode_chip_icon: TextureRect
 var _mode_badge: Label
 var _hero_buttons: Array = []
+var _hero_stars: Array = []
 var _stage_buttons: Array = []
 var _play_cta_btn: Button
 var _rooms_cta_btn: Button
 var _ctrl_cta_btn: Button
+
+
+class ForgedCorners extends Control:
+	## Draws hammered brass corner brackets & rivets matching the reference frame.
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	func _draw() -> void:
+		var w: float = size.x
+		var h: float = size.y
+		if w < 28.0 or h < 28.0:
+			return
+		var b_len: float = 16.0
+		var b_t: float = 4.0
+		var col := Color("c99846")
+		var hi := Color("f7d98e")
+		var dk := Color(0.18, 0.12, 0.06, 0.9)
+		var corners: Array[Array] = [
+			[Vector2(0, 0), Vector2(1, 0), Vector2(0, 1)],
+			[Vector2(w, 0), Vector2(-1, 0), Vector2(0, 1)],
+			[Vector2(0, h), Vector2(1, 0), Vector2(0, -1)],
+			[Vector2(w, h), Vector2(-1, 0), Vector2(0, -1)],
+		]
+		for c in corners:
+			var o: Vector2 = c[0]
+			var dx: Vector2 = c[1]
+			var dy: Vector2 = c[2]
+			var h_rect := Rect2(minf(o.x, o.x + dx.x * b_len), minf(o.y, o.y + dy.y * b_t), b_len, b_t)
+			var v_rect := Rect2(minf(o.x, o.x + dx.x * b_t), minf(o.y, o.y + dy.y * b_len), b_t, b_len)
+			draw_rect(h_rect, col)
+			draw_rect(v_rect, col)
+			var rp: Vector2 = o + dx * 6.0 + dy * 6.0
+			draw_circle(rp, 2.5, dk)
+			draw_circle(rp - Vector2(0.5, 0.5), 1.6, hi)
 
 
 func _ready() -> void:
@@ -89,11 +120,9 @@ func _ready() -> void:
 
 
 func _build_children() -> void:
-	# 1. Gameplay touch controls (Direct mode)
 	touch_controls = TouchControlsScript.new()
 	add_child(touch_controls)
 
-	# 2. Compact Gameplay HUD
 	hud_overlay = HudOverlayScript.new()
 	hud_overlay.prev_weapon_requested.connect(func(): _cycle_weapon(-1))
 	hud_overlay.next_weapon_requested.connect(func(): _cycle_weapon(1))
@@ -102,7 +131,6 @@ func _build_children() -> void:
 	hud_overlay.menu_requested.connect(_on_menu_requested)
 	add_child(hud_overlay)
 
-	# 3. Dedicated Phone Controller Mode
 	controller_mode = ControllerModeScript.new()
 	controller_mode.hide()
 	controller_mode.prev_weapon_requested.connect(func(): _cycle_weapon(-1))
@@ -113,22 +141,18 @@ func _build_children() -> void:
 	controller_mode.ping_requested.connect(func(): ping_requested.emit())
 	add_child(controller_mode)
 
-	# 4. Clean Title / Hero & Stage Picker Screen
 	_build_title_screen()
 
-	# 5. Lobby Panel + Shared Screen Host QR Banner
 	lobby_panel = LobbyPanelScript.new()
 	lobby_panel.lobby_action.connect(func(action: String, payload: Dictionary): lobby_action.emit(action, payload))
 	lobby_panel.closed.connect(_on_overlay_closed)
 	add_child(lobby_panel)
 
-	# 6. 60-Weapon Arsenal Drawer
 	arsenal_drawer = ArsenalDrawerScript.new()
 	arsenal_drawer.weapon_selected.connect(_on_weapon_selected)
 	arsenal_drawer.closed.connect(_on_overlay_closed)
 	add_child(arsenal_drawer)
 
-	# 7. Settings Panel (play_mode defaults to "direct")
 	settings_panel = SettingsPanelScript.new()
 	settings_panel.settings_changed.connect(_on_settings_changed)
 	settings_panel.play_mode_changed.connect(_on_play_mode_changed)
@@ -143,13 +167,20 @@ func _build_title_screen() -> void:
 	add_child(_title_layer)
 
 	var veil := ColorRect.new()
-	veil.color = Color(0.03, 0.022, 0.020, 0.62)
+	veil.color = Color(0.03, 0.022, 0.018, 0.44)
 	veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_title_layer.add_child(veil)
 
 	_title_card = PanelContainer.new()
-	_title_card.add_theme_stylebox_override("panel", _panel_style(BG_DARK, GOLD_DIM, 2, 14))
+	var card_style: StyleBoxFlat = UiThemeScript.panel_box(UiThemeScript.OBSIDIAN, UiThemeScript.GOLD, 2, 12, 16)
+	card_style.shadow_size = 14
+	card_style.shadow_color = Color(0, 0, 0, 0.72)
+	_title_card.add_theme_stylebox_override("panel", card_style)
 	_title_layer.add_child(_title_card)
+
+	var rivets := ForgedCorners.new()
+	rivets.z_index = 2
+	_title_card.add_child(rivets)
 
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -159,90 +190,179 @@ func _build_title_screen() -> void:
 
 	_title_col = VBoxContainer.new()
 	_title_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_title_col.add_theme_constant_override("separation", 8)
+	_title_col.add_theme_constant_override("separation", 12)
 	scroll.add_child(_title_col)
-	var col := _title_col
+	var col: VBoxContainer = _title_col
 
+	# Header: Gold EMBER BRIDGE crest + compact mode chip + top-right Gear icon button
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 8)
 	col.add_child(head)
 
+	var crest_box := VBoxContainer.new()
+	crest_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	crest_box.add_theme_constant_override("separation", 4)
+	head.add_child(crest_box)
+
+	var crest_panel := PanelContainer.new()
+	crest_panel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	var crest_style: StyleBoxFlat = UiThemeScript.panel_box(Color(0.14, 0.10, 0.06, 0.96), UiThemeScript.GOLD, 2, 10, 8)
+	crest_style.content_margin_left = 14
+	crest_style.content_margin_right = 14
+	crest_style.content_margin_top = 4
+	crest_style.content_margin_bottom = 4
+	crest_panel.add_theme_stylebox_override("panel", crest_style)
+	crest_box.add_child(crest_panel)
+
 	var title := Label.new()
 	title.text = "EMBER BRIDGE"
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title.add_theme_font_size_override("font_size", 22)
-	title.add_theme_color_override("font_color", GOLD)
-	head.add_child(title)
+	title.add_theme_font_size_override("font_size", 24)
+	title.add_theme_color_override("font_color", UiThemeScript.GOLD_BRIGHT)
+	title.add_theme_color_override("font_shadow_color", Color(0.12, 0.05, 0.01, 0.95))
+	title.add_theme_constant_override("shadow_offset_x", 0)
+	title.add_theme_constant_override("shadow_offset_y", 2)
+	crest_panel.add_child(title)
 
-	var settings_btn := Button.new()
-	settings_btn.text = "Settings"
-	settings_btn.custom_minimum_size = Vector2(84, 44)
-	_style_btn(settings_btn, false)
+	var chip_panel := PanelContainer.new()
+	chip_panel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	var chip_style: StyleBoxFlat = UiThemeScript.panel_box(UiThemeScript.IRON_WELL, UiThemeScript.GOLD_DIM, 1, 6, 4)
+	chip_style.content_margin_left = 8
+	chip_style.content_margin_right = 8
+	chip_style.content_margin_top = 2
+	chip_style.content_margin_bottom = 2
+	chip_panel.add_theme_stylebox_override("panel", chip_style)
+	crest_box.add_child(chip_panel)
+
+	var chip_row := HBoxContainer.new()
+	chip_row.add_theme_constant_override("separation", 5)
+	chip_panel.add_child(chip_row)
+
+	_mode_chip_icon = TextureRect.new()
+	_mode_chip_icon.texture = UiIconsScript.get_icon("phone", 14, UiThemeScript.GOLD)
+	_mode_chip_icon.custom_minimum_size = Vector2(14, 14)
+	_mode_chip_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_mode_chip_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	chip_row.add_child(_mode_chip_icon)
+
+	_mode_badge = Label.new()
+	_mode_badge.text = "Direct"
+	_mode_badge.add_theme_font_size_override("font_size", 11)
+	_mode_badge.add_theme_color_override("font_color", UiThemeScript.TEXT_MAIN)
+	chip_row.add_child(_mode_badge)
+
+	var settings_btn: Button = UiThemeScript.make_icon_btn("gear", "Settings", false, 44, 24)
+	settings_btn.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	settings_btn.pressed.connect(func(): show_screen("settings"))
 	head.add_child(settings_btn)
 
-	_mode_badge = Label.new()
-	_mode_badge.text = "Mode: Direct on Device"
-	_mode_badge.add_theme_font_size_override("font_size", 11)
-	_mode_badge.add_theme_color_override("font_color", TEXT_MUTED)
-	col.add_child(_mode_badge)
+	# Divider
+	var div_top := ColorRect.new()
+	div_top.color = UiThemeScript.GOLD_DIM
+	div_top.custom_minimum_size.y = 1
+	col.add_child(div_top)
 
-	# Hero Picker
-	var h_lbl := Label.new()
-	h_lbl.text = "CHOOSE HERO"
-	h_lbl.add_theme_font_size_override("font_size", 11)
-	h_lbl.add_theme_color_override("font_color", GOLD)
-	col.add_child(h_lbl)
-
+	# 4 square forged Hero Portrait Cards (CraftPix portraits + 1-word name + corner star)
 	_hero_grid = GridContainer.new()
 	_hero_grid.columns = 4
 	_hero_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_hero_grid.add_theme_constant_override("h_separation", 6)
-	_hero_grid.add_theme_constant_override("v_separation", 6)
+	_hero_grid.add_theme_constant_override("h_separation", 10)
+	_hero_grid.add_theme_constant_override("v_separation", 8)
 	col.add_child(_hero_grid)
 	for h in HEROES:
-		var hid := int(h["id"])
+		var hid: int = int(h["id"])
 		var hb := Button.new()
-		hb.text = "%s\n%s" % [str(h["name"]), str(h["role"])]
+		hb.text = ""
+		hb.tooltip_text = str(h["name"])
 		hb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		hb.custom_minimum_size = Vector2(0, 48)
+		hb.custom_minimum_size = Vector2(88, 108)
 		hb.pressed.connect(func(): select_hero(hid))
+
+		var card_inner := VBoxContainer.new()
+		card_inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card_inner.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		card_inner.offset_left = 5
+		card_inner.offset_right = -5
+		card_inner.offset_top = 5
+		card_inner.offset_bottom = -5
+		card_inner.add_theme_constant_override("separation", 4)
+		hb.add_child(card_inner)
+
+		var portrait_well := PanelContainer.new()
+		portrait_well.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		portrait_well.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		portrait_well.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		var well_style: StyleBoxFlat = UiThemeScript.panel_box(UiThemeScript.IRON_WELL, Color(0.90, 0.72, 0.36, 0.25), 1, 6, 3)
+		well_style.shadow_size = 0
+		portrait_well.add_theme_stylebox_override("panel", well_style)
+		card_inner.add_child(portrait_well)
+
+		var port := TextureRect.new()
+		port.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		port.texture = UiIconsScript.hero_portrait(hid)
+		port.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		port.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		port.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		port.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		port.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		portrait_well.add_child(port)
+
+		var hname := Label.new()
+		hname.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hname.text = str(h["name"])
+		hname.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		hname.add_theme_font_size_override("font_size", 13)
+		hname.add_theme_color_override("font_color", UiThemeScript.TEXT_MAIN)
+		card_inner.add_child(hname)
+
+		var star := TextureRect.new()
+		star.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		star.texture = UiIconsScript.get_icon("star", 18, UiThemeScript.GOLD_BRIGHT)
+		star.custom_minimum_size = Vector2(18, 18)
+		star.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+		star.offset_left = -22
+		star.offset_right = -4
+		star.offset_top = 4
+		star.offset_bottom = 22
+		star.visible = (hid == _selected_hero)
+		hb.add_child(star)
+
 		_hero_grid.add_child(hb)
 		_hero_buttons.append(hb)
+		_hero_stars.append(star)
 
-	# Stage Picker
-	var s_lbl := Label.new()
-	s_lbl.text = "CHOOSE STAGE"
-	s_lbl.add_theme_font_size_override("font_size", 11)
-	s_lbl.add_theme_color_override("font_color", GOLD)
-	col.add_child(s_lbl)
-
+	# 2x2 Stage Biome Tiles
 	var stage_grid := GridContainer.new()
 	stage_grid.columns = 2
-	stage_grid.add_theme_constant_override("h_separation", 6)
-	stage_grid.add_theme_constant_override("v_separation", 6)
+	stage_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	stage_grid.add_theme_constant_override("h_separation", 8)
+	stage_grid.add_theme_constant_override("v_separation", 8)
 	col.add_child(stage_grid)
 	for st in STAGES:
-		var sid := int(st["id"])
+		var sid: int = int(st["id"])
 		var sb := Button.new()
 		sb.text = "%d. %s" % [sid + 1, str(st["name"])]
+		sb.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		sb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		sb.custom_minimum_size = Vector2(0, 44)
 		sb.clip_text = true
+		sb.tooltip_text = sb.text
+		UiThemeScript.set_btn_icon(sb, str(st["icon"]), 20, st["tint"] as Color)
 		sb.pressed.connect(func(): select_stage(sid))
 		stage_grid.add_child(sb)
 		_stage_buttons.append(sb)
 
-	# Primary CTAs
+	# Bottom CTA row: ember PLAY + forged ROOMS
 	var cta_row := HBoxContainer.new()
-	cta_row.add_theme_constant_override("separation", 8)
+	cta_row.add_theme_constant_override("separation", 10)
 	col.add_child(cta_row)
 
 	_play_cta_btn = Button.new()
-	_play_cta_btn.text = "Play Solo"
+	_play_cta_btn.text = "PLAY"
 	_play_cta_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_play_cta_btn.custom_minimum_size = Vector2(0, 48)
-	_style_btn(_play_cta_btn, true)
+	_play_cta_btn.add_theme_font_size_override("font_size", 16)
+	UiThemeScript.style_btn(_play_cta_btn, true)
+	UiThemeScript.set_btn_icon(_play_cta_btn, "melee", 22, Color.WHITE)
 	_play_cta_btn.pressed.connect(func():
 		show_screen("playing")
 		solo_requested.emit(_selected_stage, _selected_hero)
@@ -250,10 +370,12 @@ func _build_title_screen() -> void:
 	cta_row.add_child(_play_cta_btn)
 
 	_rooms_cta_btn = Button.new()
-	_rooms_cta_btn.text = "Private Rooms"
+	_rooms_cta_btn.text = "ROOMS"
 	_rooms_cta_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_rooms_cta_btn.custom_minimum_size = Vector2(0, 48)
-	_style_btn(_rooms_cta_btn, false)
+	_rooms_cta_btn.add_theme_font_size_override("font_size", 16)
+	UiThemeScript.style_btn(_rooms_cta_btn, false)
+	UiThemeScript.set_btn_icon(_rooms_cta_btn, "rooms", 22, UiThemeScript.GOLD)
 	_rooms_cta_btn.pressed.connect(func():
 		show_screen("lobby")
 		lobby_action.emit("open", {})
@@ -261,9 +383,10 @@ func _build_title_screen() -> void:
 	cta_row.add_child(_rooms_cta_btn)
 
 	_ctrl_cta_btn = Button.new()
-	_ctrl_cta_btn.text = "Open Phone Controller"
+	_ctrl_cta_btn.text = "CONTROLLER"
 	_ctrl_cta_btn.custom_minimum_size = Vector2(0, 44)
-	_style_btn(_ctrl_cta_btn, true)
+	UiThemeScript.style_btn(_ctrl_cta_btn, true)
+	UiThemeScript.set_btn_icon(_ctrl_cta_btn, "gamepad", 20, Color.WHITE)
 	_ctrl_cta_btn.hide()
 	_ctrl_cta_btn.pressed.connect(func():
 		show_screen("controller")
@@ -282,8 +405,8 @@ func _apply_web_mobile_params() -> void:
 	var parsed = JSON.parse_string(str(mobile.query()))
 	if not parsed is Dictionary:
 		return
-	var is_ctrl := _to_bool(parsed.get("controller", false))
-	var room := str(parsed.get("room", "")).strip_edges().to_upper()
+	var is_ctrl: bool = _to_bool(parsed.get("controller", false))
+	var room: String = str(parsed.get("room", "")).strip_edges().to_upper()
 	if room.length() == 8 and room.is_valid_hex_number(false):
 		_prefill_room = room
 		_prefill_controller = is_ctrl
@@ -293,7 +416,7 @@ func _apply_web_mobile_params() -> void:
 	var safe = parsed.get("safeArea", null)
 	if safe is Dictionary:
 		apply_safe_area(safe)
-	var touch_param := str(parsed.get("touchParam", ""))
+	var touch_param: String = str(parsed.get("touchParam", ""))
 	if touch_param == "1" or touch_param == "on":
 		touch_controls.set_force_touch(true)
 	elif touch_param == "0" or touch_param == "off":
@@ -312,8 +435,8 @@ func _sync_from_settings() -> void:
 	var s: Dictionary = settings_panel.get_settings()
 	_selected_hero = clampi(int(s.get("hero_class", 0)), 0, 3)
 	_selected_stage = clampi(int(s.get("stage_index", 0)), 0, 3)
-	var mode := str(s.get("play_mode", "direct"))
-	var role := str(s.get("shared_role", "host"))
+	var mode: String = str(s.get("play_mode", "direct"))
+	var role: String = str(s.get("shared_role", "host"))
 	touch_controls.set_mode(str(s.get("touch_mode", "auto")))
 	lobby_panel.set_mode(mode, role)
 	lobby_panel.set_player_name(str(s.get("player_name", "Adventurer")))
@@ -323,30 +446,47 @@ func _sync_from_settings() -> void:
 
 func _refresh_picker_styles() -> void:
 	for i in _hero_buttons.size():
-		var btn: Button = _hero_buttons[i]
-		var selected := (i == _selected_hero)
-		var accent: Color = HEROES[i]["color"]
-		var st := _panel_style(Color(accent.r, accent.g, accent.b, 0.28) if selected else SURFACE, accent if selected else GOLD_DIM, 2 if selected else 1, 8)
+		var btn: Button = _hero_buttons[i] as Button
+		var selected: bool = (i == _selected_hero)
+		var border: Color = UiThemeScript.GOLD_BRIGHT if selected else UiThemeScript.GOLD_DIM
+		var bg: Color = Color(0.24, 0.16, 0.08, 0.96) if selected else UiThemeScript.IRON
+		var st: StyleBoxFlat = UiThemeScript.panel_box(bg, border, 3 if selected else 1, 10, 4)
+		if selected:
+			st.shadow_color = Color(0.95, 0.65, 0.22, 0.55)
+			st.shadow_size = 8
+		var hv: StyleBoxFlat = st.duplicate() as StyleBoxFlat
+		hv.border_color = UiThemeScript.GOLD_BRIGHT
 		btn.add_theme_stylebox_override("normal", st)
-		btn.add_theme_stylebox_override("hover", st)
-		btn.add_theme_stylebox_override("pressed", st)
-		btn.add_theme_color_override("font_color", TEXT_MAIN)
+		btn.add_theme_stylebox_override("hover", hv)
+		btn.add_theme_stylebox_override("pressed", hv)
+		btn.add_theme_stylebox_override("focus", hv)
+		if i < _hero_stars.size():
+			var star: TextureRect = _hero_stars[i] as TextureRect
+			if star != null:
+				star.visible = selected
 	for i in _stage_buttons.size():
-		_style_btn(_stage_buttons[i], i == _selected_stage)
+		var sb: Button = _stage_buttons[i] as Button
+		var active: bool = (i == _selected_stage)
+		UiThemeScript.style_btn(sb, active, false)
+		var st_info: Dictionary = STAGES[i]
+		UiThemeScript.set_btn_icon(sb, str(st_info["icon"]), 20, Color.WHITE if active else (st_info["tint"] as Color))
 
 
 func _refresh_mode_badge() -> void:
-	var mode := get_play_mode()
-	var role := get_shared_role()
+	var mode: String = get_play_mode()
+	var role: String = get_shared_role()
 	if mode == "shared_screen":
 		if role == "controller":
-			_mode_badge.text = "Mode: Shared Screen · Phone Controller"
+			_mode_chip_icon.texture = UiIconsScript.get_icon("gamepad", 14, UiThemeScript.GOLD)
+			_mode_badge.text = "Controller"
 			_ctrl_cta_btn.show()
 		else:
-			_mode_badge.text = "Mode: Shared Screen · Host Display (QR Banner)"
+			_mode_chip_icon.texture = UiIconsScript.get_icon("tv", 14, UiThemeScript.GOLD)
+			_mode_badge.text = "Shared"
 			_ctrl_cta_btn.hide()
 	else:
-		_mode_badge.text = "Mode: Direct on Device (Default)"
+		_mode_chip_icon.texture = UiIconsScript.get_icon("phone", 14, UiThemeScript.GOLD)
+		_mode_badge.text = "Direct"
 		_ctrl_cta_btn.hide()
 
 
@@ -365,8 +505,8 @@ func select_stage(stage_index: int) -> void:
 
 
 func _cycle_weapon(delta: int) -> void:
-	var total := maxi(1, arsenal_drawer.get_weapon_count())
-	var next_id := (_equipped_weapon_id + delta + total) % total
+	var total: int = maxi(1, arsenal_drawer.get_weapon_count())
+	var next_id: int = (_equipped_weapon_id + delta + total) % total
 	_on_weapon_selected(next_id)
 
 
@@ -461,7 +601,7 @@ func set_chat_open(is_open: bool) -> void:
 
 
 func _update_input_blocking() -> void:
-	var modal_up := settings_panel.visible or arsenal_drawer.visible or _title_layer.visible or _current_screen == "lobby" or _chat_open
+	var modal_up: bool = settings_panel.visible or arsenal_drawer.visible or _title_layer.visible or _current_screen == "lobby" or _chat_open
 	touch_controls.set_blocked(modal_up)
 	controller_mode.set_blocked(modal_up)
 
@@ -527,11 +667,20 @@ func is_world_render_suppressed() -> bool:
 	return get_play_mode() == "shared_screen" and get_shared_role() == "controller"
 
 
-func bind_browser_entries(binder: Callable) -> void:
+func bind_browser_entries(binder: Callable, paster: Callable = Callable()) -> void:
 	if lobby_panel != null:
-		lobby_panel.bind_browser_entries(binder)
+		lobby_panel.bind_browser_entries(binder, paster)
 	if settings_panel != null:
-		settings_panel.bind_browser_entries(binder)
+		var wants_paster: bool = false
+		for m in settings_panel.get_method_list():
+			if str(m.get("name", "")) == "bind_browser_entries":
+				var args_list: Array = m.get("args", [])
+				wants_paster = args_list.size() >= 2
+				break
+		if wants_paster:
+			settings_panel.call("bind_browser_entries", binder, paster)
+		else:
+			settings_panel.call("bind_browser_entries", binder)
 
 
 func set_prefill_room(room_id: String, as_controller: bool = false) -> void:
@@ -581,57 +730,34 @@ func get_touch_controls() -> Control:
 
 
 func _on_resized() -> void:
-	var root_vp := get_viewport()
+	var root_vp: Viewport = get_viewport()
 	var v: Vector2 = root_vp.get_visible_rect().size if root_vp != null else size
 	if v.x <= 1.0 or v.y <= 1.0:
 		v = Vector2(960, 540)
-	var is_narrow := v.x < 500.0
-	var is_short := v.y <= 420.0
+	var is_narrow: bool = v.x < 500.0
+	var is_short: bool = v.y <= 420.0
 	if _hero_grid != null:
 		_hero_grid.columns = 2 if is_narrow else 4
 	if _title_col != null:
-		_title_col.add_theme_constant_override("separation", 5 if is_short else 8)
+		_title_col.add_theme_constant_override("separation", 6 if is_short else 10)
 	for hb in _hero_buttons:
-		hb.custom_minimum_size.y = 42.0 if is_short else 48.0
+		var btn: Button = hb as Button
+		if btn != null:
+			btn.custom_minimum_size = Vector2(80, 92 if is_short else 108)
 	for sb in _stage_buttons:
-		sb.custom_minimum_size.y = 38.0 if is_short else 44.0
+		var sbtn: Button = sb as Button
+		if sbtn != null:
+			sbtn.custom_minimum_size.y = 38.0 if is_short else 44.0
 	if _play_cta_btn != null:
-		_play_cta_btn.custom_minimum_size.y = 42.0 if is_short else 48.0
+		_play_cta_btn.custom_minimum_size.y = 44.0 if is_short else 48.0
 	if _rooms_cta_btn != null:
-		_rooms_cta_btn.custom_minimum_size.y = 42.0 if is_short else 48.0
+		_rooms_cta_btn.custom_minimum_size.y = 44.0 if is_short else 48.0
 	if _title_card != null:
-		var avail_w := maxf(240.0, v.x - float(_safe_area["left"]) - float(_safe_area["right"]) - 20.0)
-		var avail_h := maxf(240.0, v.y - float(_safe_area["top"]) - float(_safe_area["bottom"]) - 16.0)
-		var w := minf(avail_w, 560.0)
-		var h := minf(avail_h, 460.0 if is_narrow else 400.0)
+		var avail_w: float = maxf(260.0, v.x - float(_safe_area["left"]) - float(_safe_area["right"]) - 20.0)
+		var avail_h: float = maxf(240.0, v.y - float(_safe_area["top"]) - float(_safe_area["bottom"]) - 16.0)
+		var w: float = minf(avail_w, 540.0)
+		var h: float = minf(avail_h, 480.0 if is_narrow else 390.0)
 		_title_card.size = Vector2(w, h)
 		_title_card.position = Vector2(floorf((v.x - w) * 0.5), floorf((v.y - h) * 0.5))
 	if hud_overlay != null:
 		hud_overlay.set_touch_layout(touch_controls.visible)
-
-
-func _panel_style(bg: Color, border: Color, bw: int, radius: int) -> StyleBoxFlat:
-	var s := StyleBoxFlat.new()
-	s.bg_color = bg
-	s.border_color = border
-	s.set_border_width_all(bw)
-	s.set_corner_radius_all(radius)
-	s.content_margin_left = 14
-	s.content_margin_right = 14
-	s.content_margin_top = 12
-	s.content_margin_bottom = 12
-	return s
-
-
-func _style_btn(btn: Button, primary: bool) -> void:
-	var n := _panel_style(EMBER if primary else SURFACE, GOLD if primary else GOLD_DIM, 2 if primary else 1, 8)
-	n.content_margin_left = 8
-	n.content_margin_right = 8
-	n.content_margin_top = 6
-	n.content_margin_bottom = 6
-	btn.add_theme_stylebox_override("normal", n)
-	var h := n.duplicate()
-	h.border_color = GOLD
-	btn.add_theme_stylebox_override("hover", h)
-	btn.add_theme_stylebox_override("pressed", h)
-	btn.add_theme_color_override("font_color", TEXT_MAIN)

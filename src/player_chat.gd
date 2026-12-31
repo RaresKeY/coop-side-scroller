@@ -3,6 +3,8 @@ extends Node
 # Expanded for up to 4 players with mobile touch toggle & Send button.
 # The portable core never receives names, chat text or UI state.
 const SpeechBubble = preload("res://src/speech_bubble.gd")
+const UiIconsScript := preload("res://src/ui/ui_icons.gd")
+const UiThemeScript := preload("res://src/ui/ui_theme.gd")
 const MAX_PLAYERS := 4
 const MAX_NAME := 24
 const MAX_TEXT := 200
@@ -44,6 +46,8 @@ var guest_budget: Dictionary = {} # slot -> float
 
 var observer
 var browser_composer
+var native_input_iface
+var _native_binder: Callable = Callable()
 var composer_callback
 var composer_rect := Rect2()
 var compose_generation := 0
@@ -91,17 +95,8 @@ func display_name(slot: int) -> String:
 	return names[slot - 1] if not names[slot - 1].is_empty() else "P%d" % slot
 
 
-func plate(alpha := 0.72) -> StyleBoxFlat:
-	var style = StyleBoxFlat.new()
-	style.bg_color = Color(0.055, 0.050, 0.048, alpha)
-	style.border_color = Color(0.902, 0.722, 0.361, 0.28)
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(8)
-	style.content_margin_left = 8
-	style.content_margin_right = 8
-	style.content_margin_top = 6
-	style.content_margin_bottom = 6
-	return style
+func plate(alpha := 0.90) -> StyleBoxFlat:
+	return UiThemeScript.panel_box(Color(0.055, 0.045, 0.040, alpha), UiThemeScript.GOLD_DIM, 2, 10, 8)
 
 
 func setup(owner_game, canvas) -> void:
@@ -114,12 +109,14 @@ func setup(owner_game, canvas) -> void:
 	# Touch toggle button (>= 44x44) anchored top-right
 	toggle_button = Button.new()
 	toggle_button.text = "Chat"
-	toggle_button.custom_minimum_size = Vector2(56, 44)
+	toggle_button.custom_minimum_size = Vector2(68, 44)
 	toggle_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	toggle_button.offset_left = -68
+	toggle_button.offset_left = -80
 	toggle_button.offset_right = -12
 	toggle_button.offset_top = 12
 	toggle_button.offset_bottom = 56
+	UiThemeScript.style_btn(toggle_button, false)
+	UiThemeScript.set_btn_icon(toggle_button, "chat", 18, UiThemeScript.GOLD)
 	toggle_button.pressed.connect(toggle_panel)
 	root.add_child(toggle_button)
 
@@ -132,21 +129,29 @@ func setup(owner_game, canvas) -> void:
 	root.add_child(panel)
 
 	var column = VBoxContainer.new()
-	column.add_theme_constant_override("separation", 5)
+	column.add_theme_constant_override("separation", 6)
 	panel.add_child(column)
 
 	var header = HBoxContainer.new()
+	header.add_theme_constant_override("separation", 6)
 	column.add_child(header)
+
+	var chat_ico := TextureRect.new()
+	chat_ico.texture = UiIconsScript.get_icon("chat", 18, UiThemeScript.GOLD)
+	chat_ico.custom_minimum_size = Vector2(18, 18)
+	chat_ico.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	chat_ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	chat_ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	header.add_child(chat_ico)
+
 	var heading = Label.new()
-	heading.text = "Chat"
+	heading.text = "CHAT"
 	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	heading.add_theme_font_size_override("font_size", 14)
-	heading.add_theme_color_override("font_color", Color("e6b85c"))
+	heading.add_theme_color_override("font_color", UiThemeScript.GOLD_BRIGHT)
 	header.add_child(heading)
 
-	var close_btn = Button.new()
-	close_btn.text = "Hide"
-	close_btn.custom_minimum_size = Vector2(52, 32)
+	var close_btn: Button = UiThemeScript.make_icon_btn("close", "Hide chat", false, 36, 16)
 	close_btn.pressed.connect(func(): set_collapsed(true))
 	header.add_child(close_btn)
 
@@ -157,11 +162,11 @@ func setup(owner_game, canvas) -> void:
 	log_view.selection_enabled = true
 	log_view.scroll_active = true
 	log_view.add_theme_font_size_override("normal_font_size", 14)
-	log_view.add_theme_color_override("default_color", Color("f3ead7"))
+	log_view.add_theme_color_override("default_color", UiThemeScript.TEXT_MAIN)
 	column.add_child(log_view)
 
 	composer_row = HBoxContainer.new()
-	composer_row.add_theme_constant_override("separation", 4)
+	composer_row.add_theme_constant_override("separation", 6)
 	composer_row.hide()
 	column.add_child(composer_row)
 
@@ -172,11 +177,10 @@ func setup(owner_game, canvas) -> void:
 	entry.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	entry.add_theme_font_size_override("font_size", 14)
 	entry.custom_minimum_size.y = 40
+	UiThemeScript.style_input(entry)
 	composer_row.add_child(entry)
 
-	send_button = Button.new()
-	send_button.text = "Send"
-	send_button.custom_minimum_size = Vector2(56, 40)
+	send_button = UiThemeScript.make_icon_btn("send", "Send message", true, 40, 18)
 	send_button.pressed.connect(func():
 		if submit(entry.text):
 			entry.clear()
@@ -185,20 +189,32 @@ func setup(owner_game, canvas) -> void:
 	composer_row.add_child(send_button)
 
 	footer = Label.new()
-	footer.text = "Tap Chat or Enter to type"
-	footer.add_theme_font_size_override("font_size", 12)
-	footer.add_theme_color_override("font_color", Color("b8aa92"))
+	footer.text = "Enter to chat"
+	footer.add_theme_font_size_override("font_size", 11)
+	footer.add_theme_color_override("font_color", UiThemeScript.TEXT_MUTED)
 	column.add_child(footer)
 
 	if OS.has_feature("web"):
 		observer = JavaScriptBridge.get_interface("EmberSocialObserver")
-		browser_composer = JavaScriptBridge.get_interface("EmberChatComposer")
-		if browser_composer != null:
-			entry.editable = false
-			entry.focus_mode = Control.FOCUS_NONE
+		native_input_iface = JavaScriptBridge.get_interface("EmberNativeInput")
+		if native_input_iface == null:
+			browser_composer = JavaScriptBridge.get_interface("EmberChatComposer")
+			if browser_composer != null:
+				entry.editable = false
+				entry.focus_mode = Control.FOCUS_NONE
 	panel.hide()
 	toggle_button.hide()
 	publish_observation()
+
+
+func bind_browser_entry(binder: Callable) -> void:
+	_native_binder = binder
+	if binder.is_valid() and entry != null:
+		binder.call(entry, "Chat message", MAX_TEXT, false, func(val: String):
+			if submit(val):
+				entry.clear()
+				finish_composing()
+		)
 
 
 func available() -> bool:

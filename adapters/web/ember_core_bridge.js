@@ -462,3 +462,172 @@ globalThis.EmberClipboard = (() => {
   });
   globalThis.addEventListener?.('resize', place);
 })();
+
+// Zero-popup inline native DOM <input> overlay mapped 1:1 onto Godot LineEdit rects.
+// Ctrl+V / Cmd+V / right-click Paste / middle-click Paste / mobile long-press Paste
+// all work natively inline with zero modal dialog, zero backdrop, and strict cleanup.
+(() => {
+  const inputs = new Map(); // id -> {el, prev, bounds, secret}
+  let pasteFallback = null;
+  const applyRect = (entry) => {
+    if (!entry || !entry.el || !entry.bounds) return;
+    const canvas = document.querySelector('canvas');
+    if (!canvas) return;
+    const r = canvas.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0) return;
+    const [x, y, w, h, vw, vh] = entry.bounds;
+    if (![x, y, w, h, vw, vh].every(Number.isFinite) || w <= 0 || h <= 0 || vw <= 0 || vh <= 0) return;
+    const left = r.left + (x * r.width) / vw;
+    const top = r.top + (y * r.height) / vh;
+    const width = Math.max(44, (w * r.width) / vw);
+    const height = Math.max(36, (h * r.height) / vh);
+    Object.assign(entry.el.style, {
+      left: `${left}px`,
+      top: `${top}px`,
+      width: `${width}px`,
+      height: `${height}px`,
+      visibility: 'visible',
+    });
+  };
+  const unmountOne = (id) => {
+    const key = String(id);
+    const entry = inputs.get(key);
+    if (!entry) return;
+    inputs.delete(key);
+    try { entry.el.value = ''; } catch { /* ignore */ }
+    entry.el.remove();
+    if (inputs.size === 0) {
+      try { entry.prev?.focus?.(); } catch { /* ignore */ }
+    }
+  };
+  const unmountAll = () => {
+    for (const id of Array.from(inputs.keys())) unmountOne(id);
+  };
+  if (typeof globalThis.addEventListener === 'function') {
+    globalThis.addEventListener('resize', () => {
+      for (const entry of inputs.values()) applyRect(entry);
+    });
+  }
+  if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+    document.addEventListener('paste', (ev) => {
+      if (typeof pasteFallback !== 'function') return;
+      const ae = document.activeElement;
+      if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.isContentEditable)) return;
+      const txt = ev.clipboardData?.getData?.('text') || '';
+      if (txt) {
+        ev.preventDefault();
+        pasteFallback(txt);
+      }
+    });
+  }
+  globalThis.EmberNativeInput = Object.freeze({
+    mount(id, x, y, w, h, vw, vh, value, placeholder, maxLength, secret, onInput, onSubmit, onBlur) {
+      if (typeof document === 'undefined') return false;
+      if (![x, y, w, h, vw, vh].every(Number.isFinite) || w <= 0 || h <= 0 || vw <= 0 || vh <= 0) return false;
+      const key = String(id);
+      const lim = Number.isInteger(maxLength) && maxLength > 0 ? Math.min(2048, maxLength) : 128;
+      const existing = inputs.get(key);
+      if (existing) {
+        existing.bounds = [x, y, w, h, vw, vh];
+        applyRect(existing);
+        if (typeof value === 'string' && existing.el.value !== value) existing.el.value = value.slice(0, lim);
+        existing.el.focus({ preventScroll: true });
+        return true;
+      }
+      unmountAll();
+      const prev = document.activeElement;
+      const el = document.createElement('input');
+      el.type = secret ? 'password' : 'text';
+      el.value = typeof value === 'string' ? value.slice(0, lim) : '';
+      el.placeholder = typeof placeholder === 'string' ? placeholder : '';
+      el.maxLength = lim;
+      el.autocomplete = 'off';
+      el.spellcheck = false;
+      el.setAttribute('autocapitalize', 'off');
+      el.setAttribute('autocorrect', 'off');
+      el.setAttribute('aria-label', el.placeholder || 'Text input');
+      el.dataset.emberNativeInput = key;
+      // font-size: 16px prevents iOS Safari auto-zoom on focus.
+      el.style.cssText = 'position:fixed;z-index:9500;visibility:hidden;box-sizing:border-box;' +
+        'margin:0;padding:0 12px;font:500 16px/1.2 system-ui,-apple-system,sans-serif;' +
+        'color:#f3ead7;background:linear-gradient(180deg,#120e0c,#1b1512);' +
+        'border:2px solid #e6b85c;border-radius:8px;outline:none;' +
+        'box-shadow:0 0 0 1px rgba(230,184,92,0.22),inset 0 2px 6px rgba(0,0,0,0.65);';
+      const entry = { el, prev, bounds: [x, y, w, h, vw, vh], secret: !!secret };
+      inputs.set(key, entry);
+      el.addEventListener('input', () => {
+        if (typeof onInput === 'function') onInput(el.value);
+      });
+      el.addEventListener('keydown', (ev) => {
+        ev.stopPropagation();
+        if (ev.isComposing) return;
+        if (ev.key === 'Enter') {
+          ev.preventDefault();
+          const val = el.value;
+          unmountOne(key);
+          if (typeof onSubmit === 'function') onSubmit(val);
+        } else if (ev.key === 'Escape') {
+          ev.preventDefault();
+          const val = el.value;
+          unmountOne(key);
+          if (typeof onBlur === 'function') onBlur(val);
+        }
+      });
+      el.addEventListener('blur', () => {
+        if (!inputs.has(key)) return;
+        const val = el.value;
+        // Defer briefly so clicking Go/Paste reads the latest value before unmount.
+        setTimeout(() => {
+          if (inputs.has(key) && document.activeElement !== el) {
+            unmountOne(key);
+            if (typeof onBlur === 'function') onBlur(val);
+          }
+        }, 120);
+      });
+      document.body.append(el);
+      applyRect(entry);
+      el.focus({ preventScroll: true });
+      try {
+        const len = el.value.length;
+        el.setSelectionRange(len, len);
+      } catch { /* ignore */ }
+      return true;
+    },
+    sync(id, x, y, w, h, vw, vh) {
+      const entry = inputs.get(String(id));
+      if (!entry) return false;
+      if (![x, y, w, h, vw, vh].every(Number.isFinite) || w <= 0 || h <= 0 || vw <= 0 || vh <= 0) return false;
+      entry.bounds = [x, y, w, h, vw, vh];
+      applyRect(entry);
+      return true;
+    },
+    setValue(id, value) {
+      const entry = inputs.get(String(id));
+      if (!entry) return false;
+      entry.el.value = typeof value === 'string' ? value.slice(0, entry.el.maxLength || 128) : '';
+      return true;
+    },
+    focus(id) {
+      const entry = inputs.get(String(id));
+      if (entry) { entry.el.focus({ preventScroll: true }); return true; }
+      return false;
+    },
+    unmount: unmountOne,
+    unmountAll,
+    isMounted: (id) => id === undefined ? inputs.size > 0 : inputs.has(String(id)),
+    setPasteFallback(cb) { pasteFallback = typeof cb === 'function' ? cb : null; },
+    readClipboard(cb) {
+      if (typeof cb !== 'function') return;
+      try {
+        if (globalThis.navigator?.clipboard?.readText) {
+          Promise.resolve(globalThis.navigator.clipboard.readText()).then(
+            (txt) => cb(typeof txt === 'string' ? txt : ''),
+            () => cb(''),
+          );
+          return;
+        }
+      } catch { /* fallback below */ }
+      cb('');
+    },
+  });
+})();
