@@ -134,7 +134,8 @@
   }
 
   function shortWeaponName(name) {
-    return String(name || '').replace(/^Original\s+/i, '').split(/\s+/)[0] || name;
+    const first = String(name || '').replace(/^Original\s+/i, '').split(/\s+/)[0] || name;
+    return first ? first.charAt(0).toUpperCase() + first.slice(1) : first;
   }
 
   function familyBucket(category) {
@@ -606,8 +607,11 @@
         border-radius: 12px; width: min(640px, calc(100vw - 24px)); max-height: min(84dvh, 640px);
         display: flex; flex-direction: column; gap: 10px; padding: 14px; box-sizing: border-box;
       }
-      .ec-pills { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; flex-shrink: 0; }
-      .ec-wgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; overflow-y: auto; flex: 1; }
+      .ec-pills { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; flex-shrink: 0; scrollbar-width: thin; scrollbar-color: #8a6b39 transparent; }
+      .ec-pills::-webkit-scrollbar, .ec-wgrid::-webkit-scrollbar { height: 5px; width: 6px; }
+      .ec-pills::-webkit-scrollbar-track, .ec-wgrid::-webkit-scrollbar-track { background: transparent; }
+      .ec-pills::-webkit-scrollbar-thumb, .ec-wgrid::-webkit-scrollbar-thumb { background: #705731; border-radius: 3px; }
+      .ec-wgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; overflow-y: auto; flex: 1; scrollbar-width: thin; scrollbar-color: #8a6b39 transparent; }
       @media (max-width: 580px) { .ec-wgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
       @media (max-width: 340px) { .ec-wgrid { grid-template-columns: 1fr; } }
       .ec-wcard {
@@ -1044,6 +1048,38 @@
     return true;
   }
 
+  // Scratch offscreen canvas for silhouette-only hit flash (avoids tinting background box).
+  let flashCanvas = null;
+  let flashCtx = null;
+
+  function drawSpriteFrame(bmp, sx, sy, sw, sh, ax, ay, flashAlpha) {
+    if (flashAlpha <= 0 || typeof document === 'undefined' || !document.createElement) {
+      ctx.drawImage(bmp, sx, sy, sw, sh, -ax, -ay, sw, sh);
+      return;
+    }
+    const iw = Math.max(1, Math.ceil(sw));
+    const ih = Math.max(1, Math.ceil(sh));
+    if (!flashCanvas) {
+      flashCanvas = document.createElement('canvas');
+      flashCtx = flashCanvas.getContext ? flashCanvas.getContext('2d') : null;
+    }
+    if (!flashCtx || !flashCtx.drawImage) {
+      ctx.drawImage(bmp, sx, sy, sw, sh, -ax, -ay, sw, sh);
+      return;
+    }
+    if (flashCanvas.width !== iw) flashCanvas.width = iw;
+    if (flashCanvas.height !== ih) flashCanvas.height = ih;
+    flashCtx.globalCompositeOperation = 'source-over';
+    flashCtx.clearRect(0, 0, iw, ih);
+    flashCtx.imageSmoothingEnabled = false;
+    flashCtx.drawImage(bmp, sx, sy, sw, sh, 0, 0, sw, sh);
+    flashCtx.globalCompositeOperation = 'source-atop';
+    flashCtx.fillStyle = `rgba(255,244,214,${flashAlpha})`;
+    flashCtx.fillRect(0, 0, iw, ih);
+    flashCtx.globalCompositeOperation = 'source-over';
+    ctx.drawImage(flashCanvas, 0, 0, sw, sh, -ax, -ay, sw, sh);
+  }
+
   function drawCraftPixHero(p, dt) {
     const hc = ((p.heroClass | 0) % 4 + 4) % 4;
     const h = HEROES[hc] || HEROES[0];
@@ -1135,13 +1171,7 @@
       ctx.beginPath(); ctx.ellipse(0, -1, 15, 4, 0, 0, Math.PI * 2); ctx.fill();
     }
     ctx.scale(f * st.sqX * sc, st.sqY * sc);
-    ctx.drawImage(bmp, sx, sy, sw, sh, -ax, -ay, sw, sh);
-    if (st.flash > 0) {
-      ctx.globalCompositeOperation = 'source-atop';
-      ctx.fillStyle = `rgba(255,244,214,${lowFlash ? 0.42 : 0.78})`;
-      ctx.fillRect(-ax, -ay, sw, sh);
-      ctx.globalCompositeOperation = 'source-over';
-    }
+    drawSpriteFrame(bmp, sx, sy, sw, sh, ax, ay, st.flash > 0 ? (lowFlash ? 0.42 : 0.78) : 0);
     ctx.restore();
 
     if (p.slot === localSlot && p.alive) {
@@ -1196,13 +1226,7 @@
       drawGlow(0, -en.h * 0.5, Math.max(en.w, en.h) * 0.65, '#ffaa33', 1.0);
     }
     ctx.scale(f * sc, sc);
-    ctx.drawImage(bmp, cellIdx * cw, 0, cw, ch, -ax, -ay, cw, ch);
-    if (isHurtFlash) {
-      ctx.globalCompositeOperation = 'source-atop';
-      ctx.fillStyle = `rgba(255,244,214,${lowFlash ? 0.44 : 0.8})`;
-      ctx.fillRect(-ax, -ay, cw, ch);
-      ctx.globalCompositeOperation = 'source-over';
-    }
+    drawSpriteFrame(bmp, cellIdx * cw, 0, cw, ch, ax, ay, isHurtFlash ? (lowFlash ? 0.44 : 0.8) : 0);
     ctx.restore();
     return true;
   }
@@ -1258,12 +1282,14 @@
       for (let li = 0; li < bgNames.length; li++) {
         const layer = getTintedBg(stageIndex, li, bgNames[li]);
         if (!layer) continue;
+        // Preserve aspect ratio on tall portrait screens so mountains never spike vertically.
+        const bgW = Math.max(vw, vh * ((layer.width || 16) / Math.max(1, layer.height || 9)));
         const viewLeftPx = (camX - viewW * 0.5) * scale;
-        let offX = (viewLeftPx * bgSpeeds[li]) % vw;
-        if (offX < 0) offX += vw;
+        let offX = (viewLeftPx * bgSpeeds[li]) % bgW;
+        if (offX < 0) offX += bgW;
         ctx.globalAlpha = 0.72 - li * 0.06;
         for (let ti = -1; ti <= 1; ti++) {
-          ctx.drawImage(layer, -offX + ti * vw, 0, vw, vh);
+          ctx.drawImage(layer, -offX + ti * bgW, 0, bgW, vh);
         }
       }
       ctx.globalAlpha = 1;
