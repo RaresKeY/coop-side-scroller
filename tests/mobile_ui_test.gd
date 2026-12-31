@@ -257,9 +257,16 @@ func _test_settings_and_secret_hygiene() -> void:
 	var bound_edits: Array = []
 	sp.bind_browser_entries(func(edit, _ph, _ml, _sec, _cb): bound_edits.append(edit))
 	check(bound_edits.size() == 1, "SettingsPanel binds only player name edit (key gate handles secret key)")
-	sp.bind_browser_entries(func(_e, _ph, _ml, _sec, _cb): pass, func() -> String: return "EmberPal")
+	sp.bind_browser_entries(
+		func(_e, _ph, _ml, _sec, _cb): pass,
+		func(edit: LineEdit, limit: int, on_commit: Callable):
+			edit.text = "EmberPal".left(limit)
+			edit.text_changed.emit(edit.text)
+			if on_commit.is_valid():
+				on_commit.call(edit.text)
+	)
 	sp.get_paste_name_button().pressed.emit()
-	check(sp.player_name == "EmberPal", "1-tap Paste icon button applies pasted name from browser paster")
+	check(sp.player_name == "EmberPal", "1-tap Paste icon button calls (edit, limit, on_commit) paster contract")
 	# Memory-only playtest key contract & zero persistence
 	sp.set_playtest_key("ember-secret-test-key-99")
 	check(sp.get_playtest_key() == "ember-secret-test-key-99", "Playtest key held in memory")

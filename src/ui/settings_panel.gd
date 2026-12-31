@@ -435,18 +435,23 @@ func _style_toggle_tile(btn: Button, is_on: bool, icon_name: String) -> void:
 
 
 func _on_paste_name_pressed() -> void:
-	var raw := ""
+	if _name_edit == null:
+		return
+	var on_commit := func(val: String):
+		var cleaned := _clean_name(val.left(24))
+		if not cleaned.is_empty():
+			player_name = cleaned
+			_sync_ui_from_state()
+			_commit_change()
 	if _browser_paster.is_valid():
-		var res = _browser_paster.call()
-		if res is String:
-			raw = res
-	elif DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD):
-		raw = DisplayServer.clipboard_get()
-	var cleaned := _clean_name(raw.left(24))
-	if not cleaned.is_empty():
-		player_name = cleaned
-		_sync_ui_from_state()
-		_commit_change()
+		_browser_paster.call(_name_edit, 24, on_commit)
+		return
+	if DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD):
+		var raw := DisplayServer.clipboard_get().strip_edges().left(24)
+		if raw.is_empty():
+			_name_edit.grab_focus()
+			return
+		on_commit.call(raw)
 
 
 func _clean_name(value: String) -> String:
