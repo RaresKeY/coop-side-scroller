@@ -1822,7 +1822,7 @@
     if (entry && entry.epoch === epoch && (entry.publishing || entry.offerSig)) return;
     if (entry) closePeerEntry(entry);
     const session = randomHex32();
-    entry = { slot, epoch, session, pc: null, gameChan: null, orderedChan: null, chatChan: null, offerSig: '', appliedAnswer: '', connected: false, publishing: true };
+    entry = { slot, epoch, session, pc: null, gameChan: null, orderedChan: null, chatChan: null, offerSig: '', appliedAnswer: '', connected: false, slotActivated: false, publishing: true };
     roomPeers.set(slot, entry);
     roomConnStatus = `Preparing connection for P${slot}…`;
     if (lobbyOpen) renderLobby();
@@ -1832,23 +1832,31 @@
     const policy = (roomRoute === 'relay' || epoch === 1) ? 'relay' : 'all';
     const pc = new RTCPeerConnection({ iceServers: servers, iceTransportPolicy: policy });
     entry.pc = pc;
-    const { chatChan, orderedChan, gameChan } = attachNegotiatedChannels(pc, slot, () => {
+    const markHostPeerConnected = () => {
       entry.connected = true;
-      coreCmd(3, slot, 1);
-      sendChatPacket({ slot: 1, name: playerName, text: `${playerName} joined.` });
-    });
+      peerEstablished = true;
+      roomConnStatus = 'Connected';
+      if (!entry.slotActivated) {
+        entry.slotActivated = true;
+        coreCmd(3, slot, 1);
+        sendChatPacket({ slot: 1, name: playerName, text: `${playerName} joined.` });
+      }
+      if (lobbyOpen) renderLobby();
+    };
+    const { chatChan, orderedChan, gameChan } = attachNegotiatedChannels(pc, slot, markHostPeerConnected);
     entry.chatChan = chatChan;
     entry.orderedChan = orderedChan;
     entry.gameChan = gameChan;
     pc.addEventListener('connectionstatechange', () => {
-      if (pc.connectionState === 'connected') { entry.connected = true; peerEstablished = true; roomConnStatus = 'Connected'; }
-      else if (pc.connectionState === 'failed') { roomConnStatus = `P${slot} connection failed`; }
+      if (pc.connectionState === 'connected') { markHostPeerConnected(); }
+      else if (pc.connectionState === 'failed' && !entry.connected) { roomConnStatus = `P${slot} connection failed`; }
       if (lobbyOpen) renderLobby();
     });
     try {
       const offer = await pc.createOffer();
+      const gatherPromise = gatherIceEnvelope(pc, 'offer', session);
       await pc.setLocalDescription(offer);
-      const env = await gatherIceEnvelope(pc, 'offer', session);
+      const env = await gatherPromise;
       if (!env || roomPeers.get(slot) !== entry) { entry.publishing = false; return; }
       entry.offerSig = env;
       entry.publishing = false;
@@ -1865,14 +1873,14 @@
     const env = decodeSignalEnvelope(answerCode);
     if (!env || env.type !== 'answer' || env.session !== entry.session) return;
     entry.appliedAnswer = answerCode;
+    if (!entry.connected && !peerEstablished) roomConnStatus = `Connecting to P${slot}…`;
     try {
       await entry.pc.setRemoteDescription({ type: 'answer', sdp: env.sdp });
       for (const [mid, mIdx, cand] of env.ice) {
         try { await entry.pc.addIceCandidate({ sdpMid: mid, sdpMLineIndex: mIdx, candidate: cand }); } catch { /* ignore */ }
       }
-      roomConnStatus = `Connecting to P${slot}…`;
     } catch {
-      roomConnStatus = `P${slot} answer rejected`;
+      if (!entry.connected) roomConnStatus = `P${slot} answer rejected`;
     }
   }
 
@@ -1917,8 +1925,9 @@
         try { await pc.addIceCandidate({ sdpMid: mid, sdpMLineIndex: mIdx, candidate: cand }); } catch { /* ignore */ }
       }
       const answer = await pc.createAnswer();
+      const gatherPromise = gatherIceEnvelope(pc, 'answer', env.session);
       await pc.setLocalDescription(answer);
-      const ansEnv = await gatherIceEnvelope(pc, 'answer', env.session);
+      const ansEnv = await gatherPromise;
       guestPublishing = false;
       if (!ansEnv || guestPc !== pc) return;
       guestSig = ansEnv;
@@ -1959,7 +1968,10 @@
     if (netRole === 'host') {
       for (const p of lastLobbyPeers) {
         if (!p || p.slot < 2 || !p.occupied) continue;
-        if (!p.connected) {
+        const peerEntry = roomPeers.get(p.slot);
+        if (peerEntry && peerEntry.connected && !p.connected) {
+          await postLobby({ action: 'sync', id: roomId, seat, targetSlot: p.slot, epoch: p.epoch ?? roomEpoch, ready: true });
+        } else if (!p.connected) {
           await ensureHostOffer(p.slot, p.epoch ?? roomEpoch);
           if (p.signal) await applyHostAnswer(p.slot, p.signal);
         }
