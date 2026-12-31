@@ -69,6 +69,41 @@ class DeploymentTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, 'Unexpected'):
                     deploy.candidate_hashes()
 
+    def test_candidate_allows_ember_2d_pack_but_rejects_raw_png(self):
+        self.assertIn('ember_2d_pack.bin', deploy.OPTIONAL)
+        with tempfile.TemporaryDirectory() as tmp, patch.object(deploy, 'SITE', Path(tmp)):
+            for name in deploy.REQUIRED:
+                (Path(tmp) / name).write_text('candidate')
+            (Path(tmp) / 'ember_2d_pack.bin').write_bytes(b'E2DP\x02\x00\x00\x00{}')
+            self.assertIn('ember_2d_pack.bin', deploy.candidate_hashes())
+            (Path(tmp) / 'hero_0.png').write_bytes(b'\x89PNG')
+            with self.assertRaisesRegex(RuntimeError, 'Unexpected'):
+                deploy.candidate_hashes()
+
+    def test_compile_2d_asset_pack_writes_valid_e2dp_binary(self):
+        import json as _json
+        import struct as _struct
+        p_spec = importlib.util.spec_from_file_location('prepare_web_core', Path(__file__).resolve().parents[1] / 'tools/prepare_web_core.py')
+        prep = importlib.util.module_from_spec(p_spec)
+        p_spec.loader.exec_module(prep)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.assertFalse(prep.compile_2d_asset_pack(root, root / 'out.bin'))
+            (root / 'assets/private/portraits').mkdir(parents=True)
+            (root / 'assets/private/portraits/hero_0.png').write_bytes(b'\x89PNGdemo')
+            (root / 'assets/craftpix-clips.json').write_text(_json.dumps({'heroes': {'0': {'name': 'Knight'}}, 'enemies': {}, 'stages': {}}))
+            out = root / 'build/web/ember_2d_pack.bin'
+            self.assertTrue(prep.compile_2d_asset_pack(root, out))
+            raw = out.read_bytes()
+            self.assertEqual(raw[:4], b'E2DP')
+            mlen = _struct.unpack('<I', raw[4:8])[0]
+            manifest = _json.loads(raw[8:8 + mlen].decode('utf-8'))
+            self.assertIn('portraits/hero_0.png', manifest['entries'])
+            entry = manifest['entries']['portraits/hero_0.png']
+            payload = raw[8 + mlen:]
+            self.assertEqual(payload[entry['off']:entry['off'] + entry['len']], b'\x89PNGdemo')
+            self.assertEqual(manifest['meta']['heroes']['0']['name'], 'Knight')
+
     def test_failed_secret_audit_prevents_publication(self):
         with patch.object(deploy.sys, 'argv', ['deploy_pages.py']), \
              patch.object(deploy, 'publication_lock'), \

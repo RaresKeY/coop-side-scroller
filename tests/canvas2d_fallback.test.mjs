@@ -14,12 +14,12 @@ function makeFakeElement(tag) {
   const children = [];
   const classSet = new Set();
   const attrs = new Map();
+  let rawHtml = "";
   const node = {
     tagName: String(tag || "div").toUpperCase(),
     style: {},
     value: "",
     textContent: "",
-    innerHTML: "",
     scrollTop: 0,
     scrollHeight: 0,
     children,
@@ -49,6 +49,18 @@ function makeFakeElement(tag) {
     prepend(...nodes) {
       for (let i = nodes.length - 1; i >= 0; i--) children.unshift(nodes[i]);
     },
+    querySelector(sel) {
+      const cls = sel.startsWith(".") ? sel.slice(1) : null;
+      const walk = (cur) => {
+        for (const ch of cur.children || []) {
+          if (cls && ch.classList?.contains(cls)) return ch;
+          const found = walk(ch);
+          if (found) return found;
+        }
+        return null;
+      };
+      return walk(node);
+    },
     addEventListener(type, fn) {
       if (!listeners.has(type)) listeners.set(type, []);
       listeners.get(type).push(fn);
@@ -70,8 +82,11 @@ function makeFakeElement(tag) {
     focus() {},
   };
   Object.defineProperty(node, "innerHTML", {
-    get() { return ""; },
-    set(v) { if (v === "") children.length = 0; },
+    get() { return rawHtml; },
+    set(v) {
+      rawHtml = String(v ?? "");
+      if (rawHtml === "") children.length = 0;
+    },
   });
   return node;
 }
@@ -121,7 +136,13 @@ function createFakeCtx() {
   return target;
 }
 
-function loadFallback({ search = "", fetchImpl, coreQueryImpl } = {}) {
+function hasSvgIcon(node, expectedName) {
+  return collectNodes(node).some((n) =>
+    n.tagName === "SVG" && (!expectedName || n.getAttribute("data-icon") === expectedName)
+  );
+}
+
+function loadFallback({ search = "", fetchImpl, coreQueryImpl, clipboardText = "" } = {}) {
   const storageWrites = [];
   const fakeLocalStorage = {
     getItem: () => null,
@@ -141,6 +162,7 @@ function loadFallback({ search = "", fetchImpl, coreQueryImpl } = {}) {
     activeElement: null,
     createElement: (t) => makeFakeElement(t),
     createTextNode: (t) => ({ nodeType: 3, textContent: String(t) }),
+    createElementNS: (_ns, t) => makeFakeElement(t),
     getElementById: (id) => {
       if (id === "canvas") return canvas;
       return byId.get(id) || null;
@@ -185,8 +207,14 @@ function loadFallback({ search = "", fetchImpl, coreQueryImpl } = {}) {
       devicePixelRatio: 1,
       addEventListener: () => {},
     },
-    navigator: { maxTouchPoints: 0 },
-    location: { search },
+    navigator: {
+      maxTouchPoints: 0,
+      clipboard: {
+        readText: async () => clipboardText,
+        writeText: async () => {},
+      },
+    },
+    location: { search, origin: "https://example.invalid", pathname: "/" },
     localStorage: fakeLocalStorage,
     fetch: fetchImpl || (() => Promise.resolve({ ok: true, status: 200, json: async () => ({ rooms: [] }) })),
     requestAnimationFrame: (cb) => { rafCallback = cb; return 1; },
@@ -223,7 +251,7 @@ function loadFallback({ search = "", fetchImpl, coreQueryImpl } = {}) {
     "fetch", "requestAnimationFrame", "cancelAnimationFrame",
     "setInterval", "clearInterval", "setTimeout", "clearTimeout",
     "performance", "URLSearchParams", "TextEncoder", "TextDecoder",
-    "btoa", "atob", "crypto",
+    "btoa", "atob", "crypto", "Event",
     SRC,
   );
   fn(
@@ -232,6 +260,7 @@ function loadFallback({ search = "", fetchImpl, coreQueryImpl } = {}) {
     sandbox.setInterval, sandbox.clearInterval, sandbox.setTimeout, sandbox.clearTimeout,
     sandbox.performance, sandbox.URLSearchParams, sandbox.TextEncoder, sandbox.TextDecoder,
     sandbox.btoa, sandbox.atob, sandbox.crypto,
+    class FakeEvent { constructor(type) { this.type = type; } },
   );
   return {
     api: sandbox.EmberCanvas2DFallback,
@@ -310,11 +339,15 @@ Deno.test("Portal renders anchored to floor bottom (portalY + portalH)", () => {
   assertEquals(Math.round(plinth.y + plinth.h), 560);
 });
 
-Deno.test("2-Step Private Rooms: 401/403 stays on key gate, 200 transitions to Open Rooms, zero localStorage", async () => {
+Deno.test("2-Step Private Rooms: 401/403 stays on key gate, 200 transitions to icon-first Open Rooms, zero localStorage", async () => {
   let nextStatus = 401;
   const calls = [];
   const { api, body, storageWrites } = loadFallback({
+    clipboardText: "ember-pasted-key-98765",
     fetchImpl: async (url, opts) => {
+      if (String(url).endsWith("ember_2d_pack.bin")) {
+        return { ok: false, status: 404 };
+      }
       calls.push({ url, method: opts.method, headers: opts.headers, body: opts.body });
       if (nextStatus !== 200) {
         return { ok: false, status: nextStatus, json: async () => ({ error: "unauthorized" }) };
@@ -329,19 +362,27 @@ Deno.test("2-Step Private Rooms: 401/403 stays on key gate, 200 transitions to O
   api.start();
   assert(Object.isFrozen(api.snapshot()));
 
-  // Open Private Rooms modal
+  // Title screen icon-first Settings button & Rooms button
   const allInitial = collectNodes(body);
-  const roomsBtn = allInitial.find((n) => n.tagName === "BUTTON" && n.textContent === "Private Rooms");
-  assert(roomsBtn, "Title screen must have Private Rooms button");
+  const settingsBtn = allInitial.find((n) => n.tagName === "BUTTON" && n.getAttribute("aria-label") === "Settings");
+  assert(settingsBtn && hasSvgIcon(settingsBtn, "gear"), "Title must have icon-only gear Settings button");
+  const roomsBtn = allInitial.find((n) => n.tagName === "BUTTON" && n.getAttribute("aria-label") === "Private Rooms");
+  assert(roomsBtn && hasSvgIcon(roomsBtn, "rooms"), "Title screen must have Private Rooms button with icon");
   roomsBtn.click();
 
-  // Step 1: Playtest Key Gate
+  // Step 1: Compact Key Gate with zero-popup 1-tap Paste icon button
   let nodes = collectNodes(body);
   const keyInput = nodes.find((n) => n.tagName === "INPUT" && n.getAttribute("type") === "password" && n.getAttribute("placeholder")?.includes("Enter playtest key"));
-  assert(keyInput, "Step 1 must show masked password input");
-  const contBtn = nodes.find((n) => n.tagName === "BUTTON" && n.textContent === "Continue");
-  assert(contBtn, "Step 1 must show Continue button");
-  assert(nodes.some((n) => n.tagName === "BUTTON" && n.textContent === "Back"), "Step 1 must show Back button");
+  assert(keyInput, "Step 1 must show inline masked password input");
+  const pasteBtn = nodes.find((n) => n.tagName === "BUTTON" && n.getAttribute("aria-label") === "Paste playtest key");
+  assert(pasteBtn && hasSvgIcon(pasteBtn, "paste"), "Step 1 must show 1-tap Paste icon button");
+  pasteBtn.click();
+  await new Promise((r) => setTimeout(r, 15));
+  assertEquals(keyInput.value, "ember-pasted-key-98765", "1-tap Paste must populate inline input directly with zero popup");
+  const contBtn = nodes.find((n) => n.tagName === "BUTTON" && n.getAttribute("aria-label") === "Continue");
+  assert(contBtn && hasSvgIcon(contBtn, "key"), "Step 1 must show Continue button with key icon");
+  const backBtn = nodes.find((n) => n.tagName === "BUTTON" && n.getAttribute("aria-label") === "Back");
+  assert(backBtn && hasSvgIcon(backBtn, "back"), "Step 1 must show icon-only Back button");
   assert(!nodes.some((n) => n.textContent === "null"), "Step 1 must never render literal 'null' text");
 
   // 401 invalid key stays on Step 1 with clear error
@@ -351,24 +392,80 @@ Deno.test("2-Step Private Rooms: 401/403 stays on key gate, 200 transitions to O
   await new Promise((r) => setTimeout(r, 15));
   nodes = collectNodes(body);
   assert(nodes.some((n) => n.textContent === "Playtest key invalid or expired"), "401 must show invalid/expired error");
-  assert(nodes.some((n) => n.tagName === "BUTTON" && n.textContent === "Continue"), "401 must stay on Step 1");
+  assert(nodes.some((n) => n.tagName === "BUTTON" && n.getAttribute("aria-label") === "Continue"), "401 must stay on Step 1");
 
-  // 200 valid key transitions to Step 2 (Open Rooms Directory)
+  // 200 valid key transitions to Step 2 (icon-first Open Rooms Directory)
   nextStatus = 200;
   const keyInput2 = nodes.find((n) => n.tagName === "INPUT" && n.getAttribute("type") === "password" && n.getAttribute("placeholder")?.includes("Enter playtest key"));
   keyInput2.value = "ember-valid-key-12345";
   keyInput2.dispatchEvent({ type: "input" });
-  nodes.find((n) => n.tagName === "BUTTON" && n.textContent === "Continue").click();
+  nodes.find((n) => n.tagName === "BUTTON" && n.getAttribute("aria-label") === "Continue").click();
   await new Promise((r) => setTimeout(r, 15));
   nodes = collectNodes(body);
-  assert(nodes.some((n) => n.tagName === "BUTTON" && n.textContent === "Change Key"), "Step 2 must show Change Key button");
-  assert(nodes.some((n) => n.tagName === "BUTTON" && n.textContent.includes("ABCD1234")), "Step 2 must list open room");
+  const swapBtn = nodes.find((n) => n.tagName === "BUTTON" && n.getAttribute("aria-label") === "Change Key");
+  assert(swapBtn && hasSvgIcon(swapBtn, "key_swap"), "Step 2 must show icon-only Change Key button");
+  const refreshBtn = nodes.find((n) => n.tagName === "BUTTON" && n.getAttribute("aria-label") === "Refresh");
+  assert(refreshBtn && hasSvgIcon(refreshBtn, "refresh"), "Step 2 must show icon-only Refresh button");
+  const joinBtn = nodes.find((n) => n.tagName === "BUTTON" && n.getAttribute("aria-label") === "Join ABCD1234");
+  assert(joinBtn && hasSvgIcon(joinBtn, "enter"), "Step 2 must list open room with Join icon button");
   assert(nodes.some((n) => n.tagName === "BUTTON" && n.textContent === "2P"), "Step 2 must show 2P button");
   assert(nodes.some((n) => n.tagName === "BUTTON" && n.textContent === "3P"), "Step 2 must show 3P button");
   assert(nodes.some((n) => n.tagName === "BUTTON" && n.textContent === "4P"), "Step 2 must show 4P button");
-  assert(nodes.some((n) => n.tagName === "BUTTON" && n.textContent === "Shared Screen"), "Step 2 must show Shared Screen toggle");
+  const tvBtn = nodes.find((n) => n.tagName === "BUTTON" && n.getAttribute("aria-label") === "Shared Screen");
+  assert(tvBtn && hasSvgIcon(tvBtn, "tv"), "Step 2 must show TV Shared Screen icon toggle");
+  const pasteIdBtn = nodes.find((n) => n.tagName === "BUTTON" && n.getAttribute("aria-label") === "Paste Room ID");
+  assert(pasteIdBtn && hasSvgIcon(pasteIdBtn, "paste"), "Step 2 must show Paste Room ID icon button");
+  const createBtn = nodes.find((n) => n.tagName === "BUTTON" && n.getAttribute("aria-label") === "Create Room");
+  assert(createBtn && hasSvgIcon(createBtn, "plus"), "Step 2 must show icon-only + Create Room button");
   assertEquals(storageWrites.length, 0, "Playtest key must never be written to localStorage");
   assert(calls.length >= 2, "Continue must verify live via /v1/lobby");
+});
+
+Deno.test("Icon-only HUD & circular touch buttons use SVG icons with aria-label and zero text clutter", () => {
+  const { api, body } = loadFallback({ search: "?touch=1" });
+  api.start();
+  const nodes = collectNodes(body);
+  for (const [label, icon] of [["Chat", "chat"], ["Menu", "gear"], ["Arsenal", "arsenal"], ["Ping", "ping"], ["Fire", "fire"], ["Melee", "melee"], ["Jump", "jump"]]) {
+    const btn = nodes.find((n) => n.tagName === "BUTTON" && n.getAttribute("aria-label") === label);
+    assert(btn, `Expected icon-only button with aria-label="${label}"`);
+    assert(hasSvgIcon(btn, icon), `Button "${label}" must render SVG icon "${icon}"`);
+    assertEquals(btn.textContent, "", `Button "${label}" must be icon-only (no text)`);
+  }
+});
+
+Deno.test("E2DP binary pack parser validates magic, manifest length, JSON, and entry bounds", () => {
+  const m = SRC.match(/function parseE2DPPack\(buffer\)\s*\{[\s\S]*?\n  \}/);
+  assert(m, "parseE2DPPack helper must exist");
+  const parse = new Function("TextDecoder", "Uint8Array", "DataView", "ArrayBuffer", "JSON", "Object", `${m[0]}; return parseE2DPPack;`)(
+    TextDecoder, Uint8Array, DataView, ArrayBuffer, JSON, Object,
+  );
+  const build = (magic, manifestStr, payloadBytes) => {
+    const mBytes = new TextEncoder().encode(manifestStr);
+    const out = new Uint8Array(8 + mBytes.length + payloadBytes.length);
+    out.set(magic, 0);
+    new DataView(out.buffer).setUint32(4, mBytes.length, true);
+    out.set(mBytes, 8);
+    out.set(payloadBytes, 8 + mBytes.length);
+    return out.buffer;
+  };
+  const validPng = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
+  const valid = build(
+    new Uint8Array([0x45, 0x32, 0x44, 0x50]),
+    JSON.stringify({ version: 1, entries: { "portraits/hero_0.png": { off: 0, len: validPng.length } }, meta: { heroes: {} } }),
+    validPng,
+  );
+  const parsed = parse(valid);
+  assert(parsed, "Valid E2DP pack must parse");
+  assertEquals(parsed.payload.length, validPng.length);
+  assertEquals(parsed.manifest.entries["portraits/hero_0.png"].len, validPng.length);
+  assertEquals(parse(build(new Uint8Array([0, 0, 0, 0]), "{}", new Uint8Array(0))), null, "Bad magic rejected");
+  assertEquals(parse(new ArrayBuffer(4)), null, "Truncated header rejected");
+  const badBounds = build(
+    new Uint8Array([0x45, 0x32, 0x44, 0x50]),
+    JSON.stringify({ version: 1, entries: { "x.png": { off: 0, len: 99 } }, meta: {} }),
+    validPng,
+  );
+  assertEquals(parse(badBounds), null, "Out-of-bounds entry rejected");
 });
 
 Deno.test("WebRTC signaling contract: negotiated DataChannels, ConnectionCodes envelope, /v1/ice headers", () => {

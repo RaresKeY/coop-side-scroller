@@ -25,7 +25,8 @@ REQUIRED = {'index.html', 'index.js', 'index.pck', 'index.wasm', 'ember_core.was
 
 OPTIONAL = {'index.png', 'index.icon.png', 'index.apple-touch-icon.png',
             'index.audio.worklet.js', 'index.audio.position.worklet.js',
-            'ember_core_v2.wasm', 'ember_canvas2d_fallback.js'}
+            'ember_core_v2.wasm', 'ember_canvas2d_fallback.js',
+            'ember_2d_pack.bin'}
 
 
 def git(*args, **kwargs):
