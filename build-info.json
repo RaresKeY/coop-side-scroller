@@ -1,17 +1,18 @@
 {
-  "commit": "fab7a57d21f005c6ae4468684f0c6ca8367b139d",
+  "commit": "2df1a50abd999a854c432203a061298716ea31cd",
   "dirty": false,
-  "built": "2026-12-31T00:14:15Z",
-  "payload": "be6dbada903adb2a62a12aa0d01e79320d5d1993382164355ff761e6c71d07f8",
+  "built": "2026-12-31T00:58:03Z",
+  "payload": "f4fe7da5ff5b3295372ab9227a725193e3da517d753b0c80d401afa8498cbe7d",
   "files": {
-    "index.pck": "7e82c8035c8ba562087dd1996e4dac99bda9c46e47cd215d941425df8d81971c",
+    "index.pck": "3fc7883f1473cc53a70d3d5ab80cbc70808f043a057846abbc2335774e73e38e",
     "index.js": "68586d6daafc93c6e697b3fb258976874aa7459b8931165ebb1dc3c9614cc42c",
     "index.wasm": "7eda98958eb09135a1acb54a4323a00b1a55af1997f15fa1cdc2b93e3df46656",
-    "ember_core_bridge.js": "c8566c14ecc4c491377e152d282efff05774f92eb01d37e8b05bd52c23c26698",
-    "ember_canvas2d_fallback.js": "5ab3ccab81838102059d675f38085c6052b57008832e9350cbb3a443f94e0b41",
+    "ember_core_bridge.js": "3337e2e5317c212009047141a5fdf0f19b5d885c4fdcccaa2129354639486822",
+    "ember_canvas2d_fallback.js": "fa334fa8dab3762f7134c0f2324daa54e390e65e0048972ec8ff7816d56123c3",
     "ember_core.wasm": "34bd138376b70f71c5b2d5a28e86f8915d6592f25522e0ba0e57c8842a1dcb47",
     "index.audio.worklet.js": "5b476a9c9ce642c0ee4256436d1bc31d9c38f868aca0f9a8e2a57c18d2dec2a3",
     "index.audio.position.worklet.js": "be33985bc7160d6bf9646f259cd86b259cd67b02ccb297ee5c44f8ac84327bc8",
-    "ember_core_v2.wasm": "9a4b6afa7defd5f380cd565f87cf805500cb38b88551c8d0e4909f805b4ce36c"
+    "ember_core_v2.wasm": "9a4b6afa7defd5f380cd565f87cf805500cb38b88551c8d0e4909f805b4ce36c",
+    "ember_2d_pack.bin": "572842530327db06c5269abf50e44045485cfa75859c9c75697879d64b18d38b"
   }
 }
