@@ -1261,7 +1261,9 @@
       const maxX = Math.max(minX, lastStage.width - viewW * 0.5);
       const clamped = Math.max(minX, Math.min(maxX, targetX));
       camX = Math.abs(camX - clamped) > viewW * 0.45 ? clamped : camX + (clamped - camX) * Math.min(1, dt * 7);
-      camY = lastStage.height - viewH * 0.5;
+      // On portrait touch play, lift the floor above the bottom weapon bar & touch controls.
+      const portraitLiftPx = (vh > vw && isTouchVisible() && !isControllerSuppressed()) ? 190 : 0;
+      camY = lastStage.height - viewH * 0.5 + portraitLiftPx / scale;
     }
     let sx = 0, sy = 0;
     if (shakeStr > 0.05 && shakeEnabled) {
