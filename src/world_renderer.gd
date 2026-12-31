@@ -354,6 +354,24 @@ func _draw():
 		else:
 			_draw_9slice_platform(r)
 
+	# Subterranean bedrock below world bottom (y=720) so tall portrait screens
+	# never show parallax sky peeking beneath the earth slab behind touch controls.
+	var view_bottom := view_top + draw_h
+	if view_bottom > 720.0:
+		var bed_h := view_bottom - 720.0
+		var fill_tex := _tile_tex("fill_m", "fill")
+		if fill_tex != null:
+			var fy := 720.0
+			while fy < view_bottom - 0.01:
+				var seg_h := minf(TILE_SZ, view_bottom - fy)
+				var fx := floorf(view_left / TILE_SZ) * TILE_SZ
+				while fx < view_left + draw_w:
+					draw_texture_rect(fill_tex, Rect2(fx, fy, TILE_SZ, seg_h), false, Color(0.55, 0.53, 0.56, 1.0))
+					fx += TILE_SZ
+				fy += TILE_SZ
+		else:
+			draw_rect(Rect2(view_left, 720.0, draw_w, bed_h), Color("191614"))
+
 	# Exact C++ hazards, selected by kind (0/2=spikes, 1=liquid, 3=flame)
 	var hazards: Array = _stage_data.get("hazards", [])
 	for h in hazards:

@@ -559,10 +559,10 @@ func _apply_view_mode() -> void:
 	_room_box.visible = (_view_mode == "room")
 	_room_footer.visible = (_view_mode == "room")
 	_change_key_btn.visible = (_view_mode == "directory")
+	_close_btn.visible = (_view_mode != "key_gate")
 	match _view_mode:
 		"key_gate":
 			_title_label.text = "Private Playtest Access"
-			_close_btn.text = "Close"
 			_update_prefill_label()
 		"directory":
 			_title_label.text = "Private Rooms"
@@ -571,6 +571,7 @@ func _apply_view_mode() -> void:
 			var rid := str(_last_state.get("room_id", ""))
 			_title_label.text = ("Room %s" % rid) if not rid.is_empty() else "Connecting…"
 			_close_btn.text = "Close"
+	apply_responsive_layout(size)
 
 
 func _update_prefill_label() -> void:
@@ -883,9 +884,10 @@ func apply_responsive_layout(vp: Vector2) -> void:
 		v = root_vp.get_visible_rect().size if root_vp != null else Vector2(960, 540)
 	if _sheet != null:
 		var w := clampf(v.x - 24.0, 260.0, 560.0)
-		var h := clampf(v.y - 24.0, 240.0, 620.0)
-		_sheet.size = Vector2(w, h)
-		_sheet.position = Vector2(floorf((v.x - w) * 0.5), floorf((v.y - h) * 0.5))
+		var avail_h := maxf(220.0, v.y - 24.0)
+		var target_h := minf(260.0 if _prefill_room.is_empty() else 296.0, avail_h) if _view_mode == "key_gate" else clampf(avail_h, 240.0, 620.0)
+		_sheet.size = Vector2(w, target_h)
+		_sheet.position = Vector2(floorf((v.x - w) * 0.5), floorf((v.y - target_h) * 0.5))
 	if _host_banner != null:
 		var bw := clampf(212.0 if not banner_collapsed else 188.0, 172.0, v.x - 24.0)
 		_host_banner.size = Vector2(bw, 0.0)
