@@ -380,4 +380,11 @@ Deno.test("WebRTC signaling contract: negotiated DataChannels, ConnectionCodes e
   assert(SRC.includes("protocol: 3"), "Envelope must include protocol: 3");
   assert(SRC.includes("iceTransportPolicy: policy"), "Must set iceTransportPolicy");
   assert(SRC.includes("epoch === 1) ? 'relay' : 'all'"), "Must enforce relay policy on epoch 1");
+  const offerGather = SRC.indexOf("const gatherPromise = gatherIceEnvelope(pc, 'offer', session);");
+  const offerSetLocal = SRC.indexOf("await pc.setLocalDescription(offer);");
+  assert(offerGather > 0 && offerSetLocal > offerGather, "Host must attach gatherIceEnvelope before setLocalDescription");
+  const ansGather = SRC.indexOf("const gatherPromise = gatherIceEnvelope(pc, 'answer', env.session);");
+  const ansSetLocal = SRC.indexOf("await pc.setLocalDescription(answer);");
+  assert(ansGather > 0 && ansSetLocal > ansGather, "Guest must attach gatherIceEnvelope before setLocalDescription");
+  assert(SRC.includes("targetSlot: p.slot, epoch: p.epoch ?? roomEpoch, ready: true"), "Host must report targetSlot ready:true on sync");
 });
