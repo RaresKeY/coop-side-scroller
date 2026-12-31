@@ -98,25 +98,42 @@ var _safe_area := {"top": 0.0, "right": 0.0, "bottom": 0.0, "left": 0.0}
 
 
 class ForgedCorners extends Control:
+	## Draws hammered brass corner brackets & rivets on the outer PanelContainer border.
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	func _draw() -> void:
-		var w: float = size.x
-		var h: float = size.y
+		var ml := 0.0
+		var mr := 0.0
+		var mt := 0.0
+		var mb := 0.0
+		var p: Control = get_parent() as Control
+		if p != null and p.has_theme_stylebox_override("panel"):
+			var sb: StyleBox = p.get_theme_stylebox("panel")
+			if sb != null:
+				ml = sb.content_margin_left
+				mr = sb.content_margin_right
+				mt = sb.content_margin_top
+				mb = sb.content_margin_bottom
+		var x0: float = -ml + 2.0
+		var y0: float = -mt + 2.0
+		var x1: float = size.x + mr - 2.0
+		var y1: float = size.y + mb - 2.0
+		var w: float = x1 - x0
+		var h: float = y1 - y0
 		if w < 28.0 or h < 28.0:
 			return
-		var b_len: float = 14.0
-		var b_t: float = 4.0
+		var b_len: float = 12.0
+		var b_t: float = 3.0
 		var col := Color("c99846")
 		var hi := Color("f7d98e")
 		var dk := Color(0.18, 0.12, 0.06, 0.9)
 		var corners: Array[Array] = [
-			[Vector2(0, 0), Vector2(1, 0), Vector2(0, 1)],
-			[Vector2(w, 0), Vector2(-1, 0), Vector2(0, 1)],
-			[Vector2(0, h), Vector2(1, 0), Vector2(0, -1)],
-			[Vector2(w, h), Vector2(-1, 0), Vector2(0, -1)],
+			[Vector2(x0, y0), Vector2(1, 0), Vector2(0, 1)],
+			[Vector2(x1, y0), Vector2(-1, 0), Vector2(0, 1)],
+			[Vector2(x0, y1), Vector2(1, 0), Vector2(0, -1)],
+			[Vector2(x1, y1), Vector2(-1, 0), Vector2(0, -1)],
 		]
 		for c in corners:
 			var o: Vector2 = c[0]
@@ -124,9 +141,9 @@ class ForgedCorners extends Control:
 			var dy: Vector2 = c[2]
 			draw_rect(Rect2(minf(o.x, o.x + dx.x * b_len), minf(o.y, o.y + dy.y * b_t), b_len, b_t), col)
 			draw_rect(Rect2(minf(o.x, o.x + dx.x * b_t), minf(o.y, o.y + dy.y * b_len), b_t, b_len), col)
-			var rp: Vector2 = o + dx * 6.0 + dy * 6.0
-			draw_circle(rp, 2.2, dk)
-			draw_circle(rp - Vector2(0.4, 0.4), 1.4, hi)
+			var rp: Vector2 = o + dx * 5.0 + dy * 5.0
+			draw_circle(rp, 2.0, dk)
+			draw_circle(rp - Vector2(0.4, 0.4), 1.3, hi)
 
 
 func _ready() -> void:
@@ -151,7 +168,11 @@ func _build_lobby_sheet() -> void:
 
 	_sheet = PanelContainer.new()
 	_sheet.mouse_filter = Control.MOUSE_FILTER_STOP
-	var sheet_style: StyleBoxFlat = UiThemeScript.panel_box(UiThemeScript.OBSIDIAN, UiThemeScript.GOLD, 2, 12, 14)
+	var sheet_style: StyleBoxFlat = UiThemeScript.panel_box(UiThemeScript.OBSIDIAN, UiThemeScript.GOLD, 2, 12, 16)
+	sheet_style.content_margin_left = 18
+	sheet_style.content_margin_right = 18
+	sheet_style.content_margin_top = 16
+	sheet_style.content_margin_bottom = 16
 	sheet_style.shadow_size = 12
 	sheet_style.shadow_color = Color(0, 0, 0, 0.72)
 	_sheet.add_theme_stylebox_override("panel", sheet_style)
@@ -1086,8 +1107,8 @@ func apply_responsive_layout(vp: Vector2) -> void:
 		var h: float = avail_h
 		match _view_mode:
 			"key_gate":
-				w = minf(avail_w, 380.0)
-				h = minf(avail_h, 232.0 if _prefill_room.is_empty() else 264.0)
+				w = minf(avail_w, 384.0)
+				h = minf(avail_h, 248.0 if _prefill_room.is_empty() else 280.0)
 			"room":
 				w = minf(avail_w, 360.0)
 				h = minf(avail_h, 520.0)

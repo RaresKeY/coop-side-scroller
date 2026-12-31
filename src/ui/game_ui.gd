@@ -71,26 +71,42 @@ var _ctrl_cta_btn: Button
 
 
 class ForgedCorners extends Control:
-	## Draws hammered brass corner brackets & rivets matching the reference frame.
+	## Draws hammered brass corner brackets & rivets on the outer PanelContainer border.
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	func _draw() -> void:
-		var w: float = size.x
-		var h: float = size.y
+		var ml := 0.0
+		var mr := 0.0
+		var mt := 0.0
+		var mb := 0.0
+		var p: Control = get_parent() as Control
+		if p != null and p.has_theme_stylebox_override("panel"):
+			var sb: StyleBox = p.get_theme_stylebox("panel")
+			if sb != null:
+				ml = sb.content_margin_left
+				mr = sb.content_margin_right
+				mt = sb.content_margin_top
+				mb = sb.content_margin_bottom
+		var x0: float = -ml + 2.0
+		var y0: float = -mt + 2.0
+		var x1: float = size.x + mr - 2.0
+		var y1: float = size.y + mb - 2.0
+		var w: float = x1 - x0
+		var h: float = y1 - y0
 		if w < 28.0 or h < 28.0:
 			return
-		var b_len: float = 16.0
-		var b_t: float = 4.0
+		var b_len: float = 12.0
+		var b_t: float = 3.0
 		var col := Color("c99846")
 		var hi := Color("f7d98e")
 		var dk := Color(0.18, 0.12, 0.06, 0.9)
 		var corners: Array[Array] = [
-			[Vector2(0, 0), Vector2(1, 0), Vector2(0, 1)],
-			[Vector2(w, 0), Vector2(-1, 0), Vector2(0, 1)],
-			[Vector2(0, h), Vector2(1, 0), Vector2(0, -1)],
-			[Vector2(w, h), Vector2(-1, 0), Vector2(0, -1)],
+			[Vector2(x0, y0), Vector2(1, 0), Vector2(0, 1)],
+			[Vector2(x1, y0), Vector2(-1, 0), Vector2(0, 1)],
+			[Vector2(x0, y1), Vector2(1, 0), Vector2(0, -1)],
+			[Vector2(x1, y1), Vector2(-1, 0), Vector2(0, -1)],
 		]
 		for c in corners:
 			var o: Vector2 = c[0]
@@ -100,9 +116,9 @@ class ForgedCorners extends Control:
 			var v_rect := Rect2(minf(o.x, o.x + dx.x * b_t), minf(o.y, o.y + dy.y * b_len), b_t, b_len)
 			draw_rect(h_rect, col)
 			draw_rect(v_rect, col)
-			var rp: Vector2 = o + dx * 6.0 + dy * 6.0
-			draw_circle(rp, 2.5, dk)
-			draw_circle(rp - Vector2(0.5, 0.5), 1.6, hi)
+			var rp: Vector2 = o + dx * 5.0 + dy * 5.0
+			draw_circle(rp, 2.1, dk)
+			draw_circle(rp - Vector2(0.4, 0.4), 1.3, hi)
 
 
 func _ready() -> void:
@@ -172,7 +188,11 @@ func _build_title_screen() -> void:
 	_title_layer.add_child(veil)
 
 	_title_card = PanelContainer.new()
-	var card_style: StyleBoxFlat = UiThemeScript.panel_box(UiThemeScript.OBSIDIAN, UiThemeScript.GOLD, 2, 12, 16)
+	var card_style: StyleBoxFlat = UiThemeScript.panel_box(UiThemeScript.OBSIDIAN, UiThemeScript.GOLD, 2, 12, 14)
+	card_style.content_margin_left = 18
+	card_style.content_margin_right = 18
+	card_style.content_margin_top = 14
+	card_style.content_margin_bottom = 14
 	card_style.shadow_size = 14
 	card_style.shadow_color = Color(0, 0, 0, 0.72)
 	_title_card.add_theme_stylebox_override("panel", card_style)
@@ -186,11 +206,12 @@ func _build_title_screen() -> void:
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	_title_card.add_child(scroll)
 
 	_title_col = VBoxContainer.new()
 	_title_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_title_col.add_theme_constant_override("separation", 12)
+	_title_col.add_theme_constant_override("separation", 8)
 	scroll.add_child(_title_col)
 	var col: VBoxContainer = _title_col
 
@@ -739,24 +760,24 @@ func _on_resized() -> void:
 	if _hero_grid != null:
 		_hero_grid.columns = 2 if is_narrow else 4
 	if _title_col != null:
-		_title_col.add_theme_constant_override("separation", 6 if is_short else 10)
+		_title_col.add_theme_constant_override("separation", 6 if is_short else 8)
 	for hb in _hero_buttons:
 		var btn: Button = hb as Button
 		if btn != null:
-			btn.custom_minimum_size = Vector2(80, 92 if is_short else 108)
+			btn.custom_minimum_size = Vector2(80, 90 if is_short else 100)
 	for sb in _stage_buttons:
 		var sbtn: Button = sb as Button
 		if sbtn != null:
-			sbtn.custom_minimum_size.y = 38.0 if is_short else 44.0
+			sbtn.custom_minimum_size.y = 38.0 if is_short else 42.0
 	if _play_cta_btn != null:
-		_play_cta_btn.custom_minimum_size.y = 44.0 if is_short else 48.0
+		_play_cta_btn.custom_minimum_size.y = 42.0 if is_short else 46.0
 	if _rooms_cta_btn != null:
-		_rooms_cta_btn.custom_minimum_size.y = 44.0 if is_short else 48.0
+		_rooms_cta_btn.custom_minimum_size.y = 42.0 if is_short else 46.0
 	if _title_card != null:
 		var avail_w: float = maxf(260.0, v.x - float(_safe_area["left"]) - float(_safe_area["right"]) - 20.0)
 		var avail_h: float = maxf(240.0, v.y - float(_safe_area["top"]) - float(_safe_area["bottom"]) - 16.0)
 		var w: float = minf(avail_w, 540.0)
-		var h: float = minf(avail_h, 480.0 if is_narrow else 390.0)
+		var h: float = minf(avail_h, 480.0 if is_narrow else 412.0)
 		_title_card.size = Vector2(w, h)
 		_title_card.position = Vector2(floorf((v.x - w) * 0.5), floorf((v.y - h) * 0.5))
 	if hud_overlay != null:
