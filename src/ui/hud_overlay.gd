@@ -82,7 +82,7 @@ func _build_ui() -> void:
 		var sc: Color = SLOT_COLORS[i]
 		var plate := PanelContainer.new()
 		plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		plate.add_theme_stylebox_override("panel", _forged_plate(UiThemeScript.OBSIDIAN, Color(sc.r, sc.g, sc.b, 0.72), 2, 8, 5, 6))
+		plate.add_theme_stylebox_override("panel", _forged_plate(UiThemeScript.OBSIDIAN, Color(sc.r, sc.g, sc.b, 0.72), 2, 8, 6, 10))
 		_attach_rivets(plate, Color(sc.r, sc.g, sc.b, 0.70), false)
 
 		var row := HBoxContainer.new()
@@ -452,7 +452,7 @@ func update_hud(state: Dictionary) -> void:
 		var hero := clampi(int(p.get("hero_class", i)), 0, 3)
 		var sc: Color = w["slot_color"]
 		var is_local := (i + 1) == _local_slot
-		var ps := _forged_plate(UiThemeScript.OBSIDIAN, sc.lightened(0.18) if is_local else Color(sc.r, sc.g, sc.b, 0.58), 2, 8, 5, 6)
+		var ps := _forged_plate(UiThemeScript.OBSIDIAN, sc.lightened(0.18) if is_local else Color(sc.r, sc.g, sc.b, 0.58), 2, 8, 6, 10)
 		if is_local:
 			ps.shadow_color = Color(sc.r, sc.g, sc.b, 0.42)
 			ps.shadow_size = 8
@@ -666,15 +666,17 @@ func _attach_rivets(panel: Control, rivet_col: Color, top_crest: bool) -> void:
 	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	overlay.draw.connect(func():
-		var w := overlay.size.x
-		var h := overlay.size.y
-		var off := 5.0
+		var ox := -overlay.position.x
+		var oy := -overlay.position.y
+		var w := panel.size.x
+		var h := panel.size.y
+		var off := 4.5
 		var col := Color(rivet_col.r, rivet_col.g, rivet_col.b, 0.72)
-		for pt in [Vector2(off, off), Vector2(w - off, off), Vector2(off, h - off), Vector2(w - off, h - off)]:
-			overlay.draw_circle(pt, 1.8, col)
+		for pt in [Vector2(ox + off, oy + off), Vector2(ox + w - off, oy + off), Vector2(ox + off, oy + h - off), Vector2(ox + w - off, oy + h - off)]:
+			overlay.draw_circle(pt, 1.6, col)
 		if top_crest:
-			var cx := w * 0.5
-			var pts := PackedVector2Array([Vector2(cx, -5), Vector2(cx + 8, 1), Vector2(cx, 5), Vector2(cx - 8, 1)])
+			var cx := ox + w * 0.5
+			var pts := PackedVector2Array([Vector2(cx, oy - 5), Vector2(cx + 8, oy + 1), Vector2(cx, oy + 5), Vector2(cx - 8, oy + 1)])
 			overlay.draw_colored_polygon(pts, UiThemeScript.GOLD)
 	)
 	panel.add_child(overlay)

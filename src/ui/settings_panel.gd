@@ -89,7 +89,7 @@ func _build_ui() -> void:
 
 	_sheet = PanelContainer.new()
 	_sheet.mouse_filter = Control.MOUSE_FILTER_STOP
-	_sheet.add_theme_stylebox_override("panel", UiThemeScript.panel_box(UiThemeScript.OBSIDIAN, UiThemeScript.GOLD, 2, 12, 14))
+	_sheet.add_theme_stylebox_override("panel", UiThemeScript.panel_box(UiThemeScript.OBSIDIAN, UiThemeScript.GOLD, 2, 6, 16))
 	_attach_corner_brackets(_sheet)
 	add_child(_sheet)
 
@@ -100,9 +100,15 @@ func _build_ui() -> void:
 	_sheet.add_child(frame)
 
 	# Header: gear icon + SETTINGS + ember icon-only check Done button
+	var header_pad := MarginContainer.new()
+	header_pad.add_theme_constant_override("margin_left", 6)
+	header_pad.add_theme_constant_override("margin_right", 6)
+	header_pad.add_theme_constant_override("margin_top", 2)
+	frame.add_child(header_pad)
+
 	var header := HBoxContainer.new()
 	header.add_theme_constant_override("separation", 10)
-	frame.add_child(header)
+	header_pad.add_child(header)
 
 	var gear_icon := TextureRect.new()
 	gear_icon.custom_minimum_size = Vector2(24, 24)
@@ -707,19 +713,22 @@ func _attach_corner_brackets(panel: Control) -> void:
 	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	overlay.draw.connect(func():
-		var w := overlay.size.x
-		var h := overlay.size.y
+		var ox := -overlay.position.x
+		var oy := -overlay.position.y
+		var w := panel.size.x
+		var h := panel.size.y
+		var m := 2.0
 		var b := 12.0
-		var col := UiThemeScript.GOLD
-		overlay.draw_line(Vector2(2, 2), Vector2(b, 2), col, 2.5)
-		overlay.draw_line(Vector2(2, 2), Vector2(2, b), col, 2.5)
-		overlay.draw_line(Vector2(w - 2, 2), Vector2(w - b, 2), col, 2.5)
-		overlay.draw_line(Vector2(w - 2, 2), Vector2(w - 2, b), col, 2.5)
-		overlay.draw_line(Vector2(2, h - 2), Vector2(b, h - 2), col, 2.5)
-		overlay.draw_line(Vector2(2, h - 2), Vector2(2, h - b), col, 2.5)
-		overlay.draw_line(Vector2(w - 2, h - 2), Vector2(w - b, h - 2), col, 2.5)
-		overlay.draw_line(Vector2(w - 2, h - 2), Vector2(w - 2, h - b), col, 2.5)
-		for pt in [Vector2(7, 7), Vector2(w - 7, 7), Vector2(7, h - 7), Vector2(w - 7, h - 7)]:
-			overlay.draw_circle(pt, 2.0, col)
+		var col := UiThemeScript.GOLD_BRIGHT
+		overlay.draw_line(Vector2(ox + m, oy + m), Vector2(ox + b, oy + m), col, 2.5)
+		overlay.draw_line(Vector2(ox + m, oy + m), Vector2(ox + m, oy + b), col, 2.5)
+		overlay.draw_line(Vector2(ox + w - m, oy + m), Vector2(ox + w - b, oy + m), col, 2.5)
+		overlay.draw_line(Vector2(ox + w - m, oy + m), Vector2(ox + w - m, oy + b), col, 2.5)
+		overlay.draw_line(Vector2(ox + m, oy + h - m), Vector2(ox + b, oy + h - m), col, 2.5)
+		overlay.draw_line(Vector2(ox + m, oy + h - m), Vector2(ox + m, oy + h - b), col, 2.5)
+		overlay.draw_line(Vector2(ox + w - m, oy + h - m), Vector2(ox + w - b, oy + h - m), col, 2.5)
+		overlay.draw_line(Vector2(ox + w - m, oy + h - m), Vector2(ox + w - m, oy + h - b), col, 2.5)
+		for pt in [Vector2(ox + 6, oy + 6), Vector2(ox + w - 6, oy + 6), Vector2(ox + 6, oy + h - 6), Vector2(ox + w - 6, oy + h - 6)]:
+			overlay.draw_circle(pt, 1.8, col)
 	)
 	panel.add_child(overlay)
