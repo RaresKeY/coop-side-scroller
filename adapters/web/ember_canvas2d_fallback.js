@@ -595,7 +595,7 @@
           top: calc(env(safe-area-inset-top,0px) + 64px); max-width: calc(100vw - 16px);
         }
         .ec-weapon-bar.with-touch {
-          top: calc(env(safe-area-inset-top,0px) + 128px); bottom: auto;
+          top: auto; bottom: calc(env(safe-area-inset-bottom,0px) + 174px);
         }
       }
       /* Arsenal Drawer */
@@ -1585,7 +1585,7 @@
 
   function renderUI() {
     if (!uiRoot) return;
-    if (dom.titleLayer) dom.titleLayer.style.display = screen === 'title' ? 'flex' : 'none';
+    if (dom.titleLayer) dom.titleLayer.style.display = (screen === 'title' && !lobbyOpen && !settingsOpen) ? 'flex' : 'none';
     if (dom.hudLayer) dom.hudLayer.style.display = (screen === 'playing' || screen === 'controller') ? 'block' : 'none';
     if (dom.touchPad) dom.touchPad.style.display = isTouchVisible() ? 'block' : 'none';
     if (dom.weaponBar) dom.weaponBar.classList.toggle('with-touch', isTouchVisible());
